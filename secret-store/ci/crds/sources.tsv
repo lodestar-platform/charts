@@ -1,0 +1,6 @@
+# The upstream CRDs the chart's schemas are generated from (scripts/ci/kube_schemas.py; `make crd-schemas`).
+# One place for their versions. Columns (tab-separated): name  version  url  sha256  kinds (comma-separated).
+# A pin is the newest stable release published at least 7 days before it was pinned (pinned 2026-11-22).
+# The sha256 of a GitHub release asset is its release digest; a file at a tag is hashed on download, and a
+# changed file is refused. Every served version of each listed kind is generated.
+external-secrets	2.15.0	https://raw.githubusercontent.com/external-secrets/external-secrets/v2.15.0/deploy/crds/bundle.yaml	cbde8a1443d958c8a8c3fa76db1a72182440311ba0a3c40d2e07dcb5e78ce1f7	SecretStore

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# What an upgrade of the library would break: a removed or renamed object, or a changed selector, label or claim
-# template, between a baseline and this checkout. The object of the fixture's own.yaml is the project's and not counted.
+# What an upgrade of a chart would break: a removed or renamed object, or a changed selector, label or claim
+# template, between a baseline and this checkout. The chart is app-lib, tenant or secret-store. For app-lib the object
+# of the fixture's own.yaml is the project's and not counted.
+#
+# For tenant and secret-store read below: app-lib stands for the chart, its tag is <chart>-v<version>, its rows and
+# references are in tests/<chart>/reference, and the values files of a row are paths from the root of the repository.
 #
 # The baseline is the last release of app-lib (its tag app-lib-v<version>): the released library against this one,
 # with the fixture and rows of the release and, again, with the current ones. Before the first release it is
@@ -11,15 +15,22 @@
 # it is marked as breaking. In a pull request the mark is "!" in its title (the squash merge keeps nothing else), or on
 # a commit that the base already has since the release; elsewhere on a commit since the baseline.
 #
-# Usage: upgrade-diff.sh CHART   a chart that uses this checkout's library in its charts/app-lib, with the values
-#                                files that the rows of tests/reference/renders.tsv name (scripts/chart-tests.sh)
+# Usage: upgrade-diff.sh CHART   tenant or secret-store: its folder. app-lib: a chart that uses this checkout's library
+#                                in its charts/app-lib, with the values files that the rows of
+#                                tests/reference/renders.tsv name (scripts/chart-tests.sh)
 # Env: HELM (default helm); GITHUB_EVENT_NAME and GITHUB_EVENT_PATH, as GitHub Actions sets them; yq and git from PATH.
 # Exit codes: 0 nothing breaks, or a break that is meant; 1 something breaks, or there is no baseline; 2 misuse.
 set -Eeuo pipefail
 
 HELM="${HELM:-helm}"
-[[ $# == 1 && -d "$1/charts/app-lib" ]] || {
-  echo "usage: upgrade-diff.sh CHART (a chart with charts/app-lib)" >&2
+name=""
+if [[ $# == 1 && -d "$1/charts/app-lib" ]]; then
+  name=app-lib
+elif [[ $# == 1 && -f "$1/Chart.yaml" ]]; then
+  name="$(basename "$(cd "$1" && pwd)")"
+fi
+[[ "${name}" == app-lib || "${name}" == tenant || "${name}" == secret-store ]] || {
+  echo "usage: upgrade-diff.sh CHART (a chart with charts/app-lib, or the folder tenant or secret-store)" >&2
   exit 2
 }
 chart="$(cd "$1" && pwd)"
@@ -32,11 +43,16 @@ fail() {
   exit 1
 }
 
-# render CHART OUT FILE...: one row, with the values files below CHART.
+# Where the chart's rows and references are, and where the values files of a row start: app-lib's below the assembled
+# chart, the others' from the root of the repository (or of the release's files).
+refs=tests/reference
+[[ "${name}" == app-lib ]] || refs="tests/${name}/reference"
+values_root=""
+# render CHART OUT FILE...: one row.
 render() {
   local dir="$1" out="$2" file args=()
   shift 2
-  for file in "$@"; do args+=(-f "${dir}/${file}"); done
+  for file in "$@"; do args+=(-f "${values_root:-${dir}}/${file}"); done
   "${HELM}" template svc "${dir}" --namespace app --kube-version 1.34.0 "${args[@]}" >"${out}"
 }
 
@@ -70,9 +86,9 @@ breaks() {
     new[$1 FS $2] != $3 { print $1 ": " $2 " changed" }' "${tmp}/after.shape" "${tmp}/before.shape" >>"${tmp}/broken"
 }
 
-# version_in: app-lib's version in a release-please manifest on stdin.
+# version_in: the chart's version in a release-please manifest on stdin.
 version_in() {
-  yq -p json -o yaml '."app-lib" // "0.0.0"'
+  yq -p json -o yaml ".\"${name}\" // \"0.0.0\""
 }
 
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "no baseline: not a git checkout, so a release cannot be seen"
@@ -89,16 +105,37 @@ case "${GITHUB_EVENT_NAME:-}" in
   *) base="$(git merge-base HEAD origin/main)" || fail "no baseline: no merge-base with origin/main" ;;
 esac
 git cat-file -e "${base}^{commit}" 2>/dev/null || fail "no baseline: the base commit ${base} is not here"
-tag="$(git -c versionsort.suffix=- tag --list 'app-lib-v*' --sort=-v:refname | head -n 1)"
+tag="$(git -c versionsort.suffix=- tag --list "${name}-v*" --sort=-v:refname | head -n 1)"
 released=0.0.0
 if git cat-file -e "${base}:.release-please-manifest.json" 2>/dev/null; then
   released="$(git show "${base}:.release-please-manifest.json" | version_in)"
 fi
 [[ -n "${tag}" || "${released}" == 0.0.0 ]] ||
-  fail "no baseline: the base commit's manifest names app-lib ${released}, and there is no tag app-lib-v*"
+  fail "no baseline: the base commit's manifest names ${name} ${released}, and there is no tag ${name}-v*"
 : >"${tmp}/broken"
 
-if [[ -n "${tag}" ]]; then
+if [[ -n "${tag}" && "${name}" != app-lib ]]; then
+  baseline="${tag}"
+  rows="$(grep -v '^#' "${refs}/renders.tsv" || true)"
+  # The release's chart, rows and values, so that this change cannot alter what they render.
+  old="${tmp}/release"
+  mkdir -p "${old}"
+  git archive "${tag}" "${name}" "tests/${name}" | tar -x -C "${old}"
+  old_rows="$(grep -v '^#' "${old}/${refs}/renders.tsv" || true)"
+  [[ -n "${old_rows}" ]] || fail "no baseline: ${refs}/renders.tsv of ${tag} has no row"
+  values_root="${old}"
+  while IFS=$'\t' read -r row files; do
+    read -r -a values <<<"${files:-}"
+    render "${old}/${name}" "${tmp}/before" "${values[@]}"
+    if render "${chart}" "${tmp}/after" "${values[@]}" 2>"${tmp}/error"; then
+      breaks "${row} of ${tag}" "${tmp}/before" "${tmp}/after"
+    else
+      echo "${row} of ${tag}: the chart cannot render the release's values: $(head -n 3 "${tmp}/error" | tr '\n' ' ')" >>"${tmp}/broken"
+    fi
+  done <<<"${old_rows}"
+  values_root="${PWD}"
+  cp -R "${old}/${name}" "${tmp}/released"
+elif [[ -n "${tag}" ]]; then
   baseline="${tag}"
   rows="$(grep -v '^#' tests/reference/renders.tsv || true)"
   # The release's own test chart and rows, so that this change cannot alter what they render.
@@ -118,41 +155,42 @@ if [[ -n "${tag}" ]]; then
   cp -R "${chart}/charts/app-lib" "${old}/new/charts/"
   old_rows="$(grep -v '^#' "${old}/tests/reference/renders.tsv" || true)"
   [[ -n "${old_rows}" ]] || fail "no baseline: tests/reference/renders.tsv of ${tag} has no row"
-  while IFS=$'\t' read -r name files; do
+  while IFS=$'\t' read -r row files; do
     read -r -a values <<<"${files:-}"
     render "${old}/chart" "${tmp}/before" "${values[@]}"
     if render "${old}/new" "${tmp}/after" "${values[@]}" 2>"${tmp}/error"; then
-      breaks "${name} of ${tag}" "${tmp}/before" "${tmp}/after"
+      breaks "${row} of ${tag}" "${tmp}/before" "${tmp}/after"
     else
-      echo "${name} of ${tag}: the library cannot render the release's fixture: $(head -n 3 "${tmp}/error" | tr '\n' ' ')" >>"${tmp}/broken"
+      echo "${row} of ${tag}: the library cannot render the release's fixture: $(head -n 3 "${tmp}/error" | tr '\n' ' ')" >>"${tmp}/broken"
     fi
   done <<<"${old_rows}"
   cp -R "${chart}" "${tmp}/released"
   rm -rf "${tmp}/released/charts/app-lib"
   cp -R "${old}/app-lib" "${tmp}/released/charts/"
 else
-  baseline="tests/reference of the base commit ${base:0:7} (no release yet)"
-  if ! git cat-file -e "${base}:tests/reference/renders.tsv" 2>/dev/null; then
-    ! git grep -q apiVersion "${base}" -- app-lib/templates ||
-      fail "no baseline: the base commit ${base:0:7} has object templates and no tests/reference"
-    echo "upgrade-diff: the base commit ${base:0:7} has no tests/reference and no object template: accepted, nothing to break"
+  baseline="${refs} of the base commit ${base:0:7} (no release yet)"
+  [[ "${name}" == app-lib ]] || values_root="${PWD}"
+  if ! git cat-file -e "${base}:${refs}/renders.tsv" 2>/dev/null; then
+    ! git grep -q apiVersion "${base}" -- "${name}/templates" ||
+      fail "no baseline: the base commit ${base:0:7} has object templates and no ${refs}"
+    echo "upgrade-diff: the base commit ${base:0:7} has no ${refs} and no object template: accepted, nothing to break"
     exit 0
   fi
-  rows="$(git show "${base}:tests/reference/renders.tsv" | grep -v '^#' || true)"
+  rows="$(git show "${base}:${refs}/renders.tsv" | grep -v '^#' || true)"
 fi
-[[ -n "${rows}" ]] || fail "no baseline: tests/reference/renders.tsv has no row"
+[[ -n "${rows}" ]] || fail "no baseline: ${refs}/renders.tsv has no row"
 
-while IFS=$'\t' read -r name files; do
+while IFS=$'\t' read -r row files; do
   read -r -a values <<<"${files:-}"
   if [[ -n "${tag}" ]]; then
     render "${tmp}/released" "${tmp}/before" "${values[@]}"
   else
-    git show "${base}:tests/reference/${name}.render" 2>/dev/null |
+    git show "${base}:${refs}/${row}.render" 2>/dev/null |
       sed 's/^\( *checksum\/[^:]*: \)sha256 /\1/' >"${tmp}/before" && [[ -s "${tmp}/before" ]] ||
-      fail "no baseline: tests/reference/${name}.render of the base commit is missing or empty"
+      fail "no baseline: ${refs}/${row}.render of the base commit is missing or empty"
   fi
   render "${chart}" "${tmp}/after" "${values[@]}"
-  breaks "${name}" "${tmp}/before" "${tmp}/after"
+  breaks "${row}" "${tmp}/before" "${tmp}/after"
 done <<<"${rows}"
 
 broken="$(LC_ALL=C sort -u "${tmp}/broken")"
@@ -163,10 +201,10 @@ fi
 printf '%s\n' "${broken}"
 meant=""
 if [[ -n "${tag}" ]]; then
-  next="$(yq -r '.version' app-lib/Chart.yaml)"
-  released="${tag#app-lib-v}"
+  next="$(yq -r '.version' "${name}/Chart.yaml")"
+  released="${tag#"${name}"-v}"
   if ((${next%%.*} > ${released%%.*})) && [[ "$(version_in <.release-please-manifest.json)" == "${next}" ]]; then
-    meant="major version: app-lib/Chart.yaml and the manifest say ${next}"
+    meant="major version: ${name}/Chart.yaml and the manifest say ${next}"
   fi
 fi
 # What release-please takes for breaking: a "!" in the subject, or the footer.
@@ -175,8 +213,8 @@ until=HEAD
 mark='^[a-z]+(\([^)]*\))?!: '
 if [[ -z "${meant}" && "${title}" =~ ${mark} ]]; then
   meant="the pull request's title is marked as breaking"
-elif [[ -z "${meant}" && -n "$(git log --format=%h -E --grep='^[a-z]+(\([^)]*\))?!:' --grep='^BREAKING[ -]CHANGE: ' "${tag:-${base}}..${until}" -- app-lib)" ]]; then
-  meant="a commit on app-lib since ${tag:-${base:0:7}} is marked as breaking"
+elif [[ -z "${meant}" && -n "$(git log --format=%h -E --grep='^[a-z]+(\([^)]*\))?!:' --grep='^BREAKING[ -]CHANGE: ' "${tag:-${base}}..${until}" -- "${name}")" ]]; then
+  meant="a commit on ${name} since ${tag:-${base:0:7}} is marked as breaking"
 fi
 [[ -n "${meant}" ]] || fail "against ${baseline}, the changes above break an upgrade, and the next version is not a major one. If that is meant, put ! in the pull request's title (type(scope)!: ...)"
 echo "upgrade-diff: against ${baseline}, the changes above break an upgrade; allowed: ${meant}"

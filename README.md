@@ -8,8 +8,8 @@ released as a signed OCI chart to `ghcr.io/lodestar-platform/charts/<chart>`.
 | Chart | Kind | What it is for | State |
 |---|---|---|---|
 | [`app-lib`](app-lib/README.md) | library | the standard Kubernetes objects of a service; a project's chart depends on it | nothing released |
-| `tenant` | component | what a cluster admin sets up once for a project in an environment, before the project deploys | not in this repository yet |
-| `secret-store` | component | the connection of a project to its secret store | not in this repository yet |
+| [`tenant`](tenant/README.md) | component | what a cluster admin sets up once for a project in an environment, before the project deploys | nothing released |
+| [`secret-store`](secret-store/README.md) | component | the connection of a project to its secret store | nothing released |
 
 A **library** chart is not installed by itself. It gives other charts named templates. A **component** chart is
 installed as it is, with your values.

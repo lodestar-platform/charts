@@ -1,0 +1,4 @@
+namespace: own-space
+dbSuffix: data
+appTier: own-tier
+podSecurityVersion: v1.35

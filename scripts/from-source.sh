@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# What this repository takes over from the chart that the library comes from, made again from the public source:
-# the values files and the moved tests of tests/fixture-app and tests/suites (byte for byte), their count of cases,
-# and the reference renders in tests/reference. Run it after a change of the lists below; `git status` then shows
-# every difference.
+# What this repository takes over from the public source, made again from it: for app-lib the values files and the
+# moved tests of tests/fixture-app and tests/suites (byte for byte), their count of cases and the reference renders in
+# tests/reference; for tenant the environments' values files in tenant/ci and what the source's bootstrap script
+# prints, in tests/tenant/reference; for secret-store the store files and their CRD schema. Run it after a change of
+# the lists below; `git status` then shows every difference.
 #
+# Needs yq (and helm, as named below).
 # Usage: HELM3=<helm 3> HELM4=<helm 4> RENDER_COMPARE=<command> scripts/from-source.sh [SOURCE]
 #   SOURCE: a checkout of the source at the commit below; without it the tag is cloned (network).
 set -Eeuo pipefail
@@ -122,3 +124,113 @@ while IFS=$'\t' read -r name files; do
     *) exit "${status}" ;;
   esac
 done <tests/reference/renders.tsv
+
+# keep NAME: the render of Helm 4 (${tmp}/NAME.4) is the reference; a second file only where Helm 3 has other objects.
+keep() {
+  local out="$1" name="$2" status=0
+  cp "${tmp}/${name}.4" "${out}/${name}.render"
+  eval "${RENDER_COMPARE} \"\${tmp}/\${name}.3\" \"\${tmp}/\${name}.4\"" >/dev/null || status=$?
+  case "${status}" in
+    0) ;;
+    1) cp "${tmp}/${name}.3" "${out}/${name}.helm3.render" ;;
+    *) exit "${status}" ;;
+  esac
+}
+for major in 3 4; do
+  helm="HELM${major}"
+  mkdir "${tmp}/bin${major}"
+  ln -s "$(command -v "${!helm}")" "${tmp}/bin${major}/helm"
+done
+
+# tenant: the source's admin bootstrap.
+bootstrap="${source}/infra/k8s/bootstrap"
+mkdir -p tenant/ci tests/tenant/reference
+rm -f tests/tenant/reference/*.render
+for env in dev local preview prod qa; do cp "${bootstrap}/values.${env}.yaml" "tenant/ci/${env}-values.yaml"; done
+# The script of the source also prints objects of its app chart; they are app-lib's, not tenant's.
+app="$(grep -oE -- '--show-only templates/[a-z-]+\.yaml' "${source}/scripts/k8s-bootstrap.sh" | awk '{print $2}' | LC_ALL=C sort -u)"
+(
+  cd "${bootstrap}"
+  export LC_ALL=C
+  for file in templates/*; do printf 'template\t%s\n' "${file#templates/}"; done
+  grep -rhoE '\{\{-? *define "[^"]+"' templates | sed 's/.*define "bootstrap\./helper\t/; s/"$//' | sort
+  for file in values*.yaml; do printf 'values\t%s\n' "${file}"; done
+  while read -r file; do printf 'rendered\tapp/%s\n' "${file}"; done <<<"${app}"
+) >tests/tenant/reference/source.tsv
+# Each row is a call of the source's script: the environment of its ci/<env>-values.yaml, the release of
+# ci/identity.yaml, and every further file as --values.
+rows=0
+while IFS=$'\t' read -r name files; do
+  [[ "${name}" != \#* ]] || continue
+  read -r -a values <<<"${files}"
+  [[ "${values[0]}" == tenant/ci/identity.yaml && "${values[1]}" =~ ^tenant/ci/([a-z]+)-values\.yaml$ ]] || {
+    echo "from-source: row ${name} starts with identity.yaml and an environment's file" >&2
+    exit 1
+  }
+  args=("${BASH_REMATCH[1]}" --release "$(yq -r .release "${values[0]}")")
+  for file in "${values[@]:2}"; do args+=(--values "${PWD}/${file}"); done
+  for major in 3 4; do
+    PATH="${tmp}/bin${major}:${PATH}" "${source}/scripts/k8s-bootstrap.sh" "${args[@]}" >"${tmp}/script"
+    while read -r file; do
+      [[ "${file}" == k8s-bootstrap/* ]] || grep -qxF "rendered"$'\t'"${file}" tests/tenant/reference/source.tsv || {
+        echo "from-source: the script prints ${file}, which is in no list" >&2
+        exit 1
+      }
+    done < <(awk '/^# Source: / { print $3 }' "${tmp}/script")
+    awk '/^---$/ { on = 0; next } /^# Source: / { on = $3 ~ /^k8s-bootstrap\//; if (on) print "---\n" $0; next } on' \
+      "${tmp}/script" >"${tmp}/${name}.${major}"
+  done
+  keep tests/tenant/reference "${name}"
+  rows=$((rows + 1))
+done <tests/tenant/reference/renders.tsv
+((rows > 0))
+# A refusal marked "source" is the source's own: its chart refuses the same, with the same words.
+while IFS=$'\t' read -r name set want from; do
+  [[ "${name}" != \#* && "${from}" == source ]] || continue
+  for major in 3 4; do
+    if out="$("${tmp}/bin${major}/helm" template bootstrap "${bootstrap}" --set release=svc --set "${set}" 2>&1)" ||
+      ! grep -qiF -- "${want}" <<<"${out}"; then
+      echo "from-source: refused ${name}: the source does not refuse it with \"${want}\"" >&2
+      exit 1
+    fi
+  done
+done <tests/tenant/reference/refused.tsv
+
+# secret-store: the source's store files are the reference, as they are.
+stores="${source}/deploy/external-secrets"
+mkdir -p secret-store/ci/crds/external-secrets.io tests/secret-store/reference
+rm -f tests/secret-store/reference/*.render
+(
+  cd "${stores}"
+  export LC_ALL=C
+  for file in *; do
+    if [[ "${file}" == secretstore-*.yaml ]]; then printf 'store\t%s\n' "${file}"; else printf 'file\t%s\n' "${file}"; fi
+  done
+) >tests/secret-store/reference/source.tsv
+for file in "${stores}"/secretstore-*.yaml; do
+  name="${file##*/secretstore-}"
+  cp "${file}" "tests/secret-store/reference/${name%.yaml}.render"
+done
+# edited KIND NAME OLD NEW...: the source's file of a kind with these lines changed, as an adopter would edit it.
+edited() {
+  local out="tests/secret-store/reference/$2.render"
+  cp "${stores}/secretstore-$1.yaml" "${out}"
+  shift 2
+  while (($#)); do
+    grep -qF -- "$1" "${out}" || {
+      echo "from-source: the source's store has no line with $1" >&2
+      exit 1
+    }
+    sed -i "s|$1|$2|" "${out}"
+    shift 2
+  done
+}
+edited openbao openbao-role 'role: app-your-service-name-dev' 'role: app-svc-qa'
+edited infisical infisical-own 'hostAPI: https://app.infisical.com' 'hostAPI: https://infisical.example.test' \
+  'projectSlug: your-infisical-project' 'projectSlug: svc-project' 'environmentSlug: dev' 'environmentSlug: qa'
+chart_crds="${source}/charts/app/ci/crds"
+cp "${chart_crds}/external-secrets.io/secretstore_v1.json" secret-store/ci/crds/external-secrets.io/
+{
+  grep '^#' "${chart_crds}/sources.tsv"
+  awk -F'\t' -v OFS='\t' '$1 == "external-secrets" { $5 = "SecretStore"; print }' "${chart_crds}/sources.tsv"
+} >secret-store/ci/crds/sources.tsv

@@ -1,0 +1,6 @@
+# What the chart refuses: name, the --set on top of ci/identity.yaml, the words of the refusal, and whose it is.
+unknown-kind	kind=vault	set kind to secret-manager, openbao or infisical	chart
+empty-kind	kind=	set kind to secret-manager, openbao or infisical	chart
+missing-kind	kind=null	set kind to secret-manager, openbao or infisical	chart
+unknown-key	openbao.server=x	additional propert	chart
+empty-role	openbao.role=	role	chart

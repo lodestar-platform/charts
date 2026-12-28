@@ -20,6 +20,7 @@ For a chosen version, for example a release candidate, end a commit message that
 In the same pull request as its folder, add the chart to:
 
 - `release-please-config.json` and `.release-please-manifest.json`;
-- the tag patterns of `.github/workflows/release-charts.yml`, if it is not there.
+- the tag patterns of `.github/workflows/release-charts.yml`, if it is not there;
+- its tests: `scripts/chart-tests.sh`, `scripts/upgrade-diff.sh` and the `charts-check` target of the `Makefile`.
 
 A rule of the repository must protect the chart's tags before its first release.

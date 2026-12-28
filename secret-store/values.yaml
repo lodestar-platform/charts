@@ -1,0 +1,12 @@
+# Which store this release connects the namespace to: secret-manager (Google Secret Manager), openbao or infisical.
+# Required: "" is refused. Each kind is one file of templates/, which says what the store needs beside it.
+kind: ""
+openbao:
+  # The Kubernetes-auth role (and policy) of this namespace in OpenBao: app-<service>-<env>, in the database namespace
+  # app-<service>-<env>-db.
+  role: app-your-service-name-dev
+infisical:
+  # Set it for a self-hosted Infisical.
+  hostAPI: https://app.infisical.com
+  projectSlug: your-infisical-project
+  environmentSlug: dev

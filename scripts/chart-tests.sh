@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# The tests of app-lib (make ci-chart-tests CHART=app-lib). A library renders only inside a chart that uses it, so
+# The tests of one chart (make ci-chart-tests CHART=<folder>; without CHART: app-lib).
+#
+# tenant and secret-store are installed as they are: for every row of tests/<chart>/reference/renders.tsv the chart
+# renders the same objects as the source did (scripts/from-source.sh), and each row of refused.tsv is refused.
+#
+# app-lib is a library. A library renders only inside a chart that uses it, so
 # each test chart is put together in a temporary folder with the library below its charts/: a committed dependency
 # would have to be a signed package from a registry.
 # The templates of the test charts are stored as *.tmpl: without their Chart.yaml the security scans would read them
@@ -17,6 +22,7 @@ set -Eeuo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 HELM="${HELM:-helm}"
+chart_name="${CHART:-app-lib}"
 # The template files of the source that are named templates of the library now.
 moved=(validate-values namespace-app namespace-db rbac serviceaccount configmap
   secret externalsecret services backend-deployment frontend-deployment migration-job
@@ -33,6 +39,163 @@ fail() {
 [[ -n "${RENDER_COMPARE:-}" ]] ||
   fail "set RENDER_COMPARE='python3 -I <path>/scripts/render_compare.py', from a checkout of https://github.com/lodestar-platform/pipelines at v1.4.0 or later (it needs PyYAML)."
 
+# left_over SOURCE_TSV STAYS_TSV HERE: nothing of the source is left over. Each row of SOURCE_TSV (made by
+# from-source.sh) is here, as the function HERE says with the file or folder of an entry, or STAYS_TSV says why not.
+# An entry there that is not needed is red too.
+left_over() {
+  local source="$1" stayfile="$2" here_of="$3" kind name here stays left
+  left="$(
+    while IFS=$'\t' read -r kind name; do
+      here="$("${here_of}" "${kind}" "${name}")"
+      stays="$(awk -F'\t' -v k="${kind}" -v n="${name}" '$1 == k && $2 == n && $3 != ""' "${stayfile}")"
+      if [[ -n "${here}" && -e "${here}" ]]; then
+        [[ -z "${stays}" ]] || echo "${kind} ${name}: in stays.tsv, but it is here"
+      else
+        [[ -n "${stays}" ]] || echo "${kind} ${name}: not here, and not in stays.tsv"
+      fi
+    done <"${source}"
+    while IFS=$'\t' read -r kind name _; do
+      grep -qxF "${kind}"$'\t'"${name}" "${source}" || echo "${kind} ${name}: in stays.tsv, but the source has none"
+    done <"${stayfile}"
+  )"
+  [[ -s "${source}" && -z "${left}" ]] || fail "left over from the source: ${left:-${source} is empty}"
+}
+
+# same A B WHAT: the two renders hold the same objects. A render without an object fails too.
+same() {
+  local out
+  out="$(eval "${RENDER_COMPARE} \"\$1\" \"\$2\"" 2>&1)" || fail "$3: ${out}"
+}
+
+# where KIND NAME: where an entry of the source of tenant or secret-store lies in this repository.
+where() {
+  case "$1" in
+    template) echo "${chart_name}/templates/$2" ;;
+    store) echo "${chart_name}/templates/${2#secretstore-}" ;;
+    values) if [[ "$2" == values.yaml ]]; then echo "${chart_name}/$2"; else
+      local env="${2#values.}"
+      echo "${chart_name}/ci/${env%.yaml}-values.yaml"
+    fi ;;
+    helper) ! grep -rqF "define \"bootstrap.$2\"" "${chart_name}/templates" || echo "${chart_name}/templates" ;;
+    file | rendered) ;;
+    *) fail "tests/${chart_name}/reference/source.tsv: unknown kind $1" ;;
+  esac
+}
+
+# The one difference of tenant from the source: each Namespace carries these two annotations, so that neither Helm nor
+# Argo CD deletes it, and with it the database's data.
+marks='{"argocd.argoproj.io/sync-options":"Prune=false,Delete=false","helm.sh/resource-policy":"keep"}'
+
+# differs REFERENCE RENDER: fails and says why, unless the render holds the objects of the reference; for tenant, with
+# exactly the two marks on every Namespace, no other annotation there, and no other difference.
+differs() {
+  local render="$2" wrong
+  if [[ "${chart_name}" == tenant ]]; then
+    wrong="$(marks="${marks}" yq ea -N 'select(.kind == "Namespace") |
+      select((.metadata.annotations // {} | sort_keys(.) | to_json(0) | trim) != strenv(marks)) | .metadata.name' "${render}")" ||
+      return 1
+    if [[ -n "${wrong}" ]]; then
+      echo "Namespace ${wrong//$'\n'/, }: its annotations are not exactly ${marks}"
+      return 1
+    fi
+    yq ea 'with(select(.kind == "Namespace"); del(.metadata.annotations))' "${render}" >"${tmp}/unmarked" || return 1
+    render="${tmp}/unmarked"
+  fi
+  eval "${RENDER_COMPARE} \"\$1\" \"\${render}\"" 2>&1
+}
+
+# refuses_marks REFERENCE RENDER: a changed copy of a good render of tenant turns differs red, for the reason given.
+refuses_marks() {
+  local reference="$1" render="$2" edit want out count=0
+  while IFS=$'\t' read -r edit want; do
+    yq ea "${edit}" "${render}" >"${tmp}/changed"
+    ! out="$(differs "${reference}" "${tmp}/changed")" || fail "the comparison does not see: ${edit}"
+    [[ "${out}" == *"${want}"* ]] || fail "${edit}: red for another reason: ${out}"
+    count=$((count + 1))
+  done <<'CASES'
+with(select(.kind == "Namespace"); del(.metadata.annotations."helm.sh/resource-policy"))	its annotations are not exactly
+with(select(.kind == "Namespace"); del(.metadata.annotations."argocd.argoproj.io/sync-options"))	its annotations are not exactly
+with(select(.kind == "Namespace"); .metadata.annotations."argocd.argoproj.io/sync-options" = "Prune=false")	its annotations are not exactly
+with(select(.kind == "Namespace"); .metadata.annotations.extra = "1")	its annotations are not exactly
+with(select(.kind == "Role"); .metadata.annotations."helm.sh/resource-policy" = "keep")	annotations
+CASES
+  ((count == 5)) || fail "${count} of 5 changed renders tried"
+}
+
+# component: the tests of a chart that is installed as it is.
+component() {
+  local dir="${chart_name}" tests="tests/${chart_name}" major rows names name files file reference args objects=0 count=0
+  local set want from out message found refused=0
+  [[ -f "${dir}/Chart.yaml" ]] || fail "no chart ${dir}"
+  major="$("${HELM}" version --template '{{.Version}}')"
+  [[ "${major}" == v[34].* ]] || fail "unknown Helm version ${major}"
+  left_over "${tests}/reference/source.tsv" "${tests}/reference/stays.tsv" where
+
+  # Every values file is a row, every row has its reference and every reference its row.
+  rows="$(grep -v '^#' "${tests}/reference/renders.tsv")"
+  [[ -n "${rows}" ]] || fail "${tests}/reference/renders.tsv has no row"
+  for file in "${dir}"/ci/*.yaml "${tests}"/values/*.yaml; do
+    [[ ! -f "${file}" ]] || grep -qwF -- "${file}" <<<"${rows}" || fail "no row of renders.tsv renders ${file}"
+  done
+  names="$(cut -f1 <<<"${rows}")"
+  for file in "${tests}"/reference/*.render; do
+    name="$(basename "${file}" .render)"
+    grep -qxF -- "${name%.helm3}" <<<"${names}" || fail "${file}: no row of renders.tsv names it"
+  done
+
+  : >"${tmp}/rendered"
+  while IFS=$'\t' read -r name files; do
+    args=()
+    for file in ${files}; do args+=(-f "${file}"); done
+    "${HELM}" template svc "${dir}" --namespace app --kube-version 1.34.0 "${args[@]}" >"${tmp}/${name}" ||
+      fail "${name}: the chart does not render"
+    cat "${tmp}/${name}" >>"${tmp}/rendered"
+    reference="${tests}/reference/${name}.render"
+    [[ "${major}" != v3.* || ! -f "${tests}/reference/${name}.helm3.render" ]] || reference="${tests}/reference/${name}.helm3.render"
+    [[ -s "${reference}" ]] || fail "${name}: ${reference} is missing or empty"
+    out="$(differs "${reference}" "${tmp}/${name}")" || fail "${name}: not the source's objects: ${out}"
+    [[ "${chart_name}" != tenant || -s "${tmp}/changed" ]] || refuses_marks "${reference}" "${tmp}/${name}"
+    count="$(grep -c '^kind:' "${reference}")"
+    objects=$((objects + count))
+    echo "chart-tests: ${dir}, ${name}: ${count} objects of the source, no difference"
+  done <<<"${rows}"
+  for file in "${dir}"/templates/*.yaml; do
+    [[ "${file##*/}" == validate.yaml ]] || grep -qx "# Source: ${dir}/templates/${file##*/}" "${tmp}/rendered" ||
+      fail "no row has an object of ${file}"
+  done
+
+  # What is refused: each row of refused.tsv fails with its message, and each message of the templates has a row.
+  while IFS=$'\t' read -r name set want from; do
+    [[ "${name}" != \#* ]] || continue
+    ! out="$("${HELM}" template svc "${dir}" -f "${dir}/ci/identity.yaml" --set "${set}" 2>&1)" ||
+      fail "refused ${name}: --set ${set} renders"
+    grep -qiF -- "${want}" <<<"${out}" || fail "refused ${name}: not \"${want}\": ${out}"
+    refused=$((refused + 1))
+  done <"${tests}/reference/refused.tsv"
+  ((refused > 0)) || fail "${tests}/reference/refused.tsv has no row"
+  while IFS= read -r message; do
+    found=""
+    while IFS=$'\t' read -r _ _ want _; do
+      [[ -z "${want}" || "${message}" != *"${want}"* ]] || found=1
+    done <"${tests}/reference/refused.tsv"
+    [[ -n "${found}" ]] || fail "no row of refused.tsv has the refusal: ${message}"
+  done < <(grep -rhoE '(fail|required) "[^"]+"' "${dir}/templates" | sed -E 's/^[a-z]+ "(.*)"$/\1/' | LC_ALL=C sort -u)
+
+  # No upgrade takes a project's object away.
+  HELM="${HELM}" scripts/upgrade-diff.sh "${dir}" || fail "upgrade-diff (above)"
+  echo "chart-tests: ${dir}: $(wc -l <<<"${rows}") rows compared with Helm ${major}, ${objects} objects, no difference; ${refused} refusals"
+  echo "chart-tests: passed with Helm ${major}"
+}
+
+case "${chart_name}" in
+  app-lib) ;;
+  tenant | secret-store)
+    component
+    exit
+    ;;
+  *) fail "no tests for the chart ${chart_name}" ;;
+esac
+
 # chart NAME FROM...: a chart NAME in ${tmp} that uses the library, from the files of the folders FROM.
 chart() {
   local dir="${tmp}/$1" from
@@ -46,30 +209,21 @@ chart() {
   cp -R app-lib "${dir}/charts/"
 }
 
-# Nothing of the source is left over: each template, helper, suite, file and rule test that it has (source.tsv, made by
-# from-source.sh) is here, or stays.tsv says why it stays with a project. An entry there that is not needed is red too.
-left="$(
-  while IFS=$'\t' read -r kind name; do
-    case "${kind}" in
-      template) here="app-lib/templates/_$(basename "${name%.*}").tpl" && [[ "${name}" != _helpers.tpl ]] || here=app-lib/templates/_helpers.tpl ;;
-      suite) here="tests/suites/${name}" ;;
-      file) here="app-lib/${name}" ;;
-      rules) here="tests/rule-tests/${name#tests/rules/}" ;;
-      helper) here="" && ! grep -rqF "define \"app-lib.${name}\"" app-lib/templates || here=app-lib/templates ;;
-      *) fail "tests/reference/source.tsv: unknown kind ${kind}" ;;
-    esac
-    stays="$(awk -F'\t' -v k="${kind}" -v n="${name}" '$1 == k && $2 == n && $3 != ""' tests/reference/stays.tsv)"
-    if [[ -n "${here}" && -e "${here}" ]]; then
-      [[ -z "${stays}" ]] || echo "${kind} ${name}: in stays.tsv, but it is here"
-    else
-      [[ -n "${stays}" ]] || echo "${kind} ${name}: not in the library, and not in stays.tsv"
-    fi
-  done <tests/reference/source.tsv
-  while IFS=$'\t' read -r kind name _; do
-    grep -qxF "${kind}"$'\t'"${name}" tests/reference/source.tsv || echo "${kind} ${name}: in stays.tsv, but the source has none"
-  done <tests/reference/stays.tsv
-)"
-[[ -s tests/reference/source.tsv && -z "${left}" ]] || fail "left over from the source: ${left:-tests/reference/source.tsv is empty}"
+# Nothing of the source is left over (source.tsv; stays.tsv says why an entry stays with a project).
+library() {
+  case "$1" in
+    template) if [[ "$2" == _helpers.tpl ]]; then echo app-lib/templates/_helpers.tpl; else
+      local base="${2##*/}"
+      echo "app-lib/templates/_${base%.*}.tpl"
+    fi ;;
+    suite) echo "tests/suites/$2" ;;
+    file) echo "app-lib/$2" ;;
+    rules) echo "tests/rule-tests/${2#tests/rules/}" ;;
+    helper) ! grep -rqF "define \"app-lib.$2\"" app-lib/templates || echo app-lib/templates ;;
+    *) fail "tests/reference/source.tsv: unknown kind $1" ;;
+  esac
+}
+left_over tests/reference/source.tsv tests/reference/stays.tsv library
 
 # The smallest user, with the library as it is released.
 chart lib-user app-lib/tests/lib-user
@@ -111,12 +265,6 @@ unshape() {
 exact() {
   only prometheusrule gmp-rules gmp-cluster-rules dashboards |
     awk '/^ *helm\.sh\/chart: / { next } /^$/ { blank = blank "\n"; next } /^---$/ { blank = "" } { printf "%s%s\n", blank, $0; blank = "" }'
-}
-
-# same A B WHAT: the two renders hold the same objects. A render without an object fails too.
-same() {
-  local out
-  out="$(eval "${RENDER_COMPARE} \"\$1\" \"\$2\"" 2>&1)" || fail "$3: ${out}"
 }
 
 # compare NAME FILE...: one row of renders.tsv, on both test charts.

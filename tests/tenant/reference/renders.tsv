@@ -1,0 +1,16 @@
+# Each row is one render: its name, then the values files, in order, from the root of the repository. The first is
+# ci/identity.yaml, the second the environment's own file of the source; a further one switches on what none of those does.
+dev	tenant/ci/identity.yaml tenant/ci/dev-values.yaml
+local	tenant/ci/identity.yaml tenant/ci/local-values.yaml
+preview	tenant/ci/identity.yaml tenant/ci/preview-values.yaml
+prod	tenant/ci/identity.yaml tenant/ci/prod-values.yaml
+qa	tenant/ci/identity.yaml tenant/ci/qa-values.yaml
+extra-drift-user	tenant/ci/identity.yaml tenant/ci/dev-values.yaml tests/tenant/values/drift-user.yaml
+extra-drift-serviceaccount	tenant/ci/identity.yaml tenant/ci/qa-values.yaml tests/tenant/values/drift-serviceaccount.yaml
+extra-deployer-group	tenant/ci/identity.yaml tenant/ci/dev-values.yaml tests/tenant/values/deployer-group.yaml
+extra-named	tenant/ci/identity.yaml tenant/ci/prod-values.yaml tests/tenant/values/named.yaml
+extra-database	tenant/ci/identity.yaml tenant/ci/prod-values.yaml tests/tenant/values/database.yaml
+extra-no-default-deny	tenant/ci/identity.yaml tenant/ci/dev-values.yaml tests/tenant/values/no-default-deny.yaml
+extra-no-database	tenant/ci/identity.yaml tenant/ci/dev-values.yaml tests/tenant/values/no-database.yaml
+extra-database-quota	tenant/ci/identity.yaml tenant/ci/dev-values.yaml tests/tenant/values/database-quota.yaml
+extra-drift-preview	tenant/ci/identity.yaml tenant/ci/preview-values.yaml tests/tenant/values/drift-user.yaml

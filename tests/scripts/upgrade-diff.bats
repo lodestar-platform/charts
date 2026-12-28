@@ -370,3 +370,68 @@ bare_base() {
   export GITHUB_EVENT_NAME=push
   green "app-lib-v1.3.0"
 }
+
+# component: the repository holds a chart tenant with one row, its reference and, released, its own tag.
+component() {
+  mkdir -p "${R}/tenant/templates" "${R}/tests/tenant/reference"
+  printf 'apiVersion: v2\nname: tenant\nversion: 1.2.0\n' >"${R}/tenant/Chart.yaml"
+  echo 'space: app' >"${R}/tenant/values.yaml"
+  printf 'apiVersion: v1\nkind: Namespace\nmetadata: {name: "{{ .Values.space }}"}\n' >"${R}/tenant/templates/namespace.yaml"
+  echo '{}' >"${R}/tests/tenant/identity.yaml"
+  printf 'one\ttests/tenant/identity.yaml\n' >"${R}/tests/tenant/reference/renders.tsv"
+  helm template svc "${R}/tenant" --namespace app >"${R}/tests/tenant/reference/one.render"
+  echo '{"app-lib": "0.0.0", "tenant": "0.0.0"}' >"${R}/.release-please-manifest.json"
+  commit 'feat(tenant): first'
+  git -C "${R}" update-ref refs/remotes/origin/main HEAD
+}
+
+component_diff() {
+  run bash "${R}/scripts/upgrade-diff.sh" "${R}/tenant"
+  echo "${output}"
+}
+
+@test "a chart that the base commit does not have is accepted, and said" {
+  component
+  git -C "${R}" update-ref refs/remotes/origin/main HEAD~1
+  component_diff
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"accepted"* ]]
+}
+
+@test "before its release a component's reference of the base commit is the baseline" {
+  component
+  component_diff
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"tests/tenant/reference"* ]]
+  echo 'space: other' >"${R}/tenant/values.yaml"
+  component_diff
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"Namespace -/app: removed or renamed"* ]]
+}
+
+@test "a component's baseline is its own tag, not another chart's" {
+  component
+  git -C "${R}" tag app-lib-v9.0.0
+  component_diff
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"no release yet"* ]]
+  git -C "${R}" tag tenant-v1.2.0
+  echo 'space: other' >"${R}/tenant/values.yaml"
+  component_diff
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"one of tenant-v1.2.0"* || "${output}" == *"against tenant-v1.2.0"* ]]
+  [[ "${output}" == *"Namespace -/app: removed or renamed"* ]]
+}
+
+@test "a released component's own values decide, and a breaking commit of its folder allows the change" {
+  component
+  git -C "${R}" tag tenant-v1.2.0
+  echo 'space: other' >"${R}/tenant/values.yaml"
+  : >"${R}/tests/tenant/reference/one.render"
+  component_diff
+  [ "${status}" -eq 1 ]
+  commit 'feat(tenant)!: another namespace'
+  component_diff
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"a commit on tenant since tenant-v1.2.0"* ]]
+}

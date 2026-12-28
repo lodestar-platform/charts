@@ -1,0 +1,15 @@
+# Exceptions of the shared CI's scans; everything else is the shared configuration. A pull request's scans read the
+# file of the base branch, so a new exception counts after its merge.
+exceptions:
+  # The deployer's Role of the tenant chart alone: Helm needs these rights to install the app. Any other Role with
+  # them is still reported.
+  kubescape:
+    - id: C-0007
+      reason: the deployer removes what a release no longer has
+      resources: [{kind: Role, name: bootstrap-deployer}]
+    - id: C-0015
+      reason: Helm keeps its release records in Secrets, and the deployer reads and writes them
+      resources: [{kind: Role, name: bootstrap-deployer}]
+    - id: C-0037
+      reason: the app has ConfigMaps; the deployer has no rights in the namespace of the cluster's DNS
+      resources: [{kind: Role, name: bootstrap-deployer}]

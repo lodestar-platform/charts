@@ -6,7 +6,7 @@ The shared part is copied word for word from lodestar-platform/.github; it chang
 
 ## This repository
 
-- **Role:** the platform's Helm charts: the library chart `app-lib` and, later, the component charts `tenant` and `secret-store`.
+- **Role:** the platform's Helm charts: the library chart `app-lib` and the component charts `tenant` and `secret-store`.
 - **Prefix:** none yet. Settings that land here take the prefix this section then names.
 - **Old names still to move:** none.
 
