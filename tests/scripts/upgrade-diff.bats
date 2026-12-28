@@ -65,7 +65,7 @@ assemble() {
   cp "${R}"/tests/fixture-app/*.yaml "${C}/"
   cp "${R}/tests/fixture-thin/templates/app.yaml.tmpl" "${C}/templates/app.yaml"
   cp "${R}/tests/fixture-app/templates/own.yaml.tmpl" "${C}/templates/own.yaml"
-  [[ -z "${OWN:-}" ]] || sed -i "s/name: own/name: ${OWN}/" "${C}/templates/own.yaml"
+  [[ -z "${OWN_NAME:-}" ]] || sed -i "s/name: own/name: ${OWN_NAME}/" "${C}/templates/own.yaml"
   cp -R "${R}/app-lib" "${C}/charts/"
 }
 
@@ -185,7 +185,7 @@ rename() { change 's/^  name: db$/  name: database/'; }
 }
 
 @test "the project's own object does not count" {
-  OWN=another green
+  OWN_NAME=another green
 }
 
 @test "a library that renders nothing is red" {
