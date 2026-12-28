@@ -1,0 +1,111 @@
+# A project's own values: what stays in the project (the source's values.yaml without the library's defaults).
+environment: dev
+frontend:
+  kind: nextjs
+images:
+  backend:
+    repository: backend
+    tag: dev
+    registry: ""
+    digest: ""
+  frontend:
+    repository: frontend
+    tag: dev
+    registry: ""
+    digest: ""
+  frontend-astro:
+    repository: frontend-astro
+    tag: dev
+    registry: ""
+    digest: ""
+  waf:
+    repository: waf
+    tag: dev
+    registry: ""
+    digest: ""
+resources:
+  backend:
+    requests: {cpu: 200m, memory: 1Gi}
+    limits: {}
+  frontend:
+    requests: {cpu: 100m, memory: 1Gi}
+    limits: {}
+  frontendAstro:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {}
+  migration:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {}
+  postgresql:
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {}
+  pgBackup:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {}
+config:
+  API_VERSION: "v1"
+  BACKEND_PORT: "8000"
+  DB_NAME: service_template
+secrets:
+  dbUser: app
+  externalSecret:
+    secretStoreRef:
+      name: your-secret-store
+    remoteKeyTemplate: "app-{key}"
+cloudSqlProxy:
+  instanceConnectionName: your-project:your-region:your-instance
+edge:
+  hosts:
+    root: ""
+    api: ""
+  routes:
+    - {path: /api, match: PathPrefix, service: backend}
+    - {path: /, match: PathPrefix, service: frontend}
+  gateway:
+    parentRefs:
+      - {name: your-gateway, namespace: gateway-system}
+networkPolicy:
+  monitoringNamespaceSelector: {}
+  monitoringPodSelector: {}
+postgresql:
+  image:
+    repository: postgres
+    tag: 16-alpine
+    digest: "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d"
+  existingSecretKey: password
+  clientImage:
+    repository: postgres
+    tag: 16-alpine
+    digest: "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d"
+  storage:
+    size: 10Gi
+  auth:
+    user: app
+    database: service_template
+  backup:
+    verifyTables: [alembic_version, items]
+    storage:
+      size: 50Gi
+externalDatabase:
+  host: ""
+  name: service_template
+  user: app
+monitoring:
+  flavour: prometheus-operator
+  serviceMonitor: false
+  prometheusRule: false
+  runbookUrl: ""
+tests:
+  apiPath: /api/v1/items
+
+# Read back by scripts/chart-tests.sh through own.yaml: each key is a row of tests/library/values.yaml.
+probe:
+  set: project
+  flag: false
+  zero: 0
+  text: ""
+  none: null
+  envSet: project
+  list: [c]
+  map: {changed: 2}
+  emptied: []

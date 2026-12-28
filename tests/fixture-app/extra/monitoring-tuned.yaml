@@ -1,0 +1,10 @@
+# Every setting of the objectives and of the alert ages at another value; no database backup, so no backup alerts.
+monitoring:
+  prometheusRule: true
+  prometheusRelease: stack
+  scrapeAnnotations: false
+  slo:
+    availability: {objective: 99.5}
+    latency: {objective: 99, thresholdSeconds: 0.25}
+    excludeHandlers: "/metrics|/internal/.*"
+  alerts: {backupMaxAgeHours: 30, backupVerifyMaxAgeHours: 200}

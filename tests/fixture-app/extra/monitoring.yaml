@@ -1,0 +1,6 @@
+# The Prometheus Operator objects with every rule, and the dashboards: no values file of the template has them on.
+monitoring:
+  serviceMonitor: true
+  prometheusRule: true
+  alerts: {certificateExpiry: {enabled: true}}
+  dashboards: {enabled: true}

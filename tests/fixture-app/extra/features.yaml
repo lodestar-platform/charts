@@ -1,0 +1,23 @@
+# The opt-in settings of the workloads that no values file of the template has.
+global: {imagePullSecrets: [registry-credentials]}
+observability: {tracing: {enabled: true, endpoint: "http://$(HOST_IP):4318", serviceName: svc}}
+cspReporting: {enabled: true}
+database: {tls: {caSecret: {name: db-ca, key: ca.pem}}}
+backend:
+  extraAllowedHosts: extra.example.org
+  extraInitContainers:
+    - {name: own, image: "registry.your-domain.example/own:1"}
+  networkPolicy:
+    extraEgress:
+      - to: [{ipBlock: {cidr: 10.20.0.0/24}}]
+        ports: [{protocol: TCP, port: 6379}]
+migration: {jobName: checksum, ttlSecondsAfterFinished: null}
+config: {AUTH_PROXY_CIDRS: 10.0.0.0/8}
+networkPolicy:
+  dns: {ipBlocks: [169.254.20.10/32]}
+  monitoringExtraPeers: [{ipBlock: {cidr: 10.30.0.0/24}}]
+  backendExtraIngressPeers: [{podSelector: {matchLabels: {app: auth-proxy}}}]
+  migrationExtraEgress: [{to: [{ipBlock: {cidr: 10.40.0.0/24}}]}]
+edge:
+  extraPeers: [{ipBlock: {cidr: 10.129.0.0/23}}]
+  hsts: edge

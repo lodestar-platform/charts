@@ -1,0 +1,27 @@
+# Each row is one render of the reference: its name, then the values files, in order, below tests/fixture-app.
+# The files below ci/ and values.<env>.yaml are the template's own; those below extra/ are this repository's and
+# switch on what none of the template's does.
+dev	values.dev.yaml
+local	values.local.yaml
+preview	values.preview.yaml
+prod	values.prod.yaml
+qa	values.qa.yaml
+ci-identity	ci/identity.yaml
+ci-gateway	ci/identity.yaml ci/gateway-values.yaml
+ci-ingress	ci/identity.yaml ci/ingress-values.yaml
+ci-scan-iac	ci/identity.yaml ci/scan-iac.yaml
+ci-tunnel	ci/identity.yaml ci/tunnel-values.yaml
+extra-switches	ci/identity.yaml extra/switches.yaml
+extra-overrides	ci/identity.yaml extra/overrides.yaml
+extra-api-only	ci/identity.yaml extra/api-only.yaml
+local-secret	values.local.yaml values.secret.yaml.example
+extra-features	ci/identity.yaml extra/features.yaml
+extra-cloudsql	ci/identity.yaml extra/cloudsql.yaml
+extra-astro-test	ci/identity.yaml extra/astro-test.yaml
+extra-database	ci/identity.yaml extra/database.yaml
+extra-database-external	ci/identity.yaml extra/database-external.yaml
+extra-monitoring	ci/identity.yaml extra/monitoring.yaml
+extra-monitoring-gmp	ci/identity.yaml extra/monitoring-gmp.yaml
+extra-monitoring-tuned	ci/identity.yaml extra/monitoring-tuned.yaml
+extra-settings	ci/identity.yaml extra/settings.yaml
+extra-settings-proxy	ci/identity.yaml extra/settings-proxy.yaml

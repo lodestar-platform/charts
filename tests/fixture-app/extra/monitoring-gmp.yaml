@@ -1,0 +1,8 @@
+# Google Managed Prometheus: PodMonitoring, Rules and ClusterRules; the dashboards in another namespace.
+monitoring:
+  flavour: gmp
+  serviceMonitor: true
+  prometheusRule: true
+  gmp: {clusterRules: {enabled: true}, objectNamespaceLabel: object_namespace}
+  alerts: {certificateExpiry: {enabled: true, namespaces: app|edge}}
+  dashboards: {enabled: true, namespace: monitoring, folder: Services}

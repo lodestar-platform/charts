@@ -13,7 +13,7 @@ set -Eeuo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PINS="${PINS:-${REPO_ROOT}/tools/pins.tsv}"
 TOOLS_DIR="${TOOLS_DIR:-${REPO_ROOT}/.tools}"
-# "<tool in mise.toml> <executable>"; the executable is the name that `install` takes.
+# "<tool in mise.toml> <executable>"; the executable is the name that `install` takes (a plugin: its own name).
 MISE_TOOLS=(
   "aqua:rhysd/actionlint actionlint"
   "aqua:zizmorcore/zizmor zizmor"
@@ -22,6 +22,11 @@ MISE_TOOLS=(
   "aqua:mvdan/sh shfmt"
   "aqua:helm/helm helm"
   "aqua:lycheeverse/lychee lychee"
+  "aqua:bats-core/bats-core bats"
+  "aqua:mikefarah/yq yq"
+  "aqua:yannh/kubeconform kubeconform"
+  "github:prometheus/prometheus promtool"
+  "github:helm-unittest/helm-unittest helm-unittest" # a helm plugin: its folder is linked into helm-plugins/
 )
 TMP=""
 
@@ -112,6 +117,12 @@ install_tools() {
   mise_run install --locked "${keys[@]}" || die "mise install failed; nothing was linked"
   for row in "${MISE_TOOLS[@]}"; do
     read -r key exe <<<"${row}"
+    if [[ "${exe}" == helm-unittest ]]; then
+      mkdir -p "${TOOLS_DIR}/helm-plugins"
+      found="$(mise_run where "${key}")"
+      ln -sfn "${found}" "${TOOLS_DIR}/helm-plugins/${exe}"
+      continue
+    fi
     found=""
     for bp in $(mise_run bin-paths "${key}"); do
       [[ -x "${bp}/${exe}" ]] && found="${bp}/${exe}" && break

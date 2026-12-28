@@ -1,0 +1,15 @@
+# The database and its backups with every setting that no values file of the template has: a password of its own,
+# the cluster's default storage class, other sizes and times, another database namespace.
+namespaces: {create: true, dbSuffix: data}
+postgresql:
+  existingSecret: own-db-password
+  existingSecretKey: db-key
+  storage: {className: "", size: 20Gi}
+  backup:
+    schedule: "30 1 * * *"
+    retentionDays: 7
+    deadlineSeconds: 7200
+    verifySchedule: "30 4 * * 6"
+    verifyMaxAgeHours: 50
+    verifyDeadlineSeconds: 1800
+    storage: {className: "", size: 80Gi}

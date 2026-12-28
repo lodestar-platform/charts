@@ -1,0 +1,1253 @@
+---
+# Source: app/templates/network-policy.yaml
+# ---- 1. Default deny all ingress and egress ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-default-deny
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+
+---
+# Source: app/templates/network-policy.yaml
+# ---- 2. Allow the edge -> frontend (peers per edge.mode, chart.edgePeers) ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-allow-to-frontend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: frontend
+      app.kubernetes.io/instance: svc
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gateway-system
+        - ipBlock:
+            cidr: 35.191.0.0/16
+        - ipBlock:
+            cidr: 130.211.0.0/22
+      ports:
+        - protocol: TCP
+          port: 3000
+
+---
+# Source: app/templates/network-policy.yaml
+# ---- 3. Allow -> backend: the frontend's server-side calls and the edge, or, with the WAF on,
+#         only the WAF; plus networkPolicy.backendExtraIngressPeers (the only way around the WAF) and
+#         the metrics scrape ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-allow-to-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: backend
+      app.kubernetes.io/instance: svc
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: frontend
+              app.kubernetes.io/instance: svc
+      ports:
+        - protocol: TCP
+          port: 8000
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gateway-system
+        - ipBlock:
+            cidr: 35.191.0.0/16
+        - ipBlock:
+            cidr: 130.211.0.0/22
+      ports:
+        - protocol: TCP
+          port: 8000
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 9102
+
+---
+# Source: app/templates/network-policy.yaml
+# ---- 4. Allow Backend -> PostgreSQL (cross-namespace) + DNS ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-allow-backend-to-db
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: backend
+      app.kubernetes.io/instance: svc
+  policyTypes:
+    - Egress
+  egress:
+    # Cloud SQL Auth Proxy sidecar: the instance (3307) and Google APIs (443), on cloudSqlProxy.egressCIDRs.
+    - to:
+        - ipBlock:
+            cidr: "199.36.153.8/30"
+      ports:
+        - protocol: TCP
+          port: 3307
+        - protocol: TCP
+          port: 443
+    - to:
+        - ipBlock:
+            cidr: "169.254.169.254/32"
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+
+---
+# Source: app/templates/network-policy.yaml
+# ---- 5. Allow Migration Job -> PostgreSQL (cross-namespace) + DNS ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-allow-migration-to-db
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: migration
+      app.kubernetes.io/instance: svc
+  policyTypes:
+    - Egress
+  egress:
+    # Cloud SQL Auth Proxy sidecar: the instance (3307) and Google APIs (443), on cloudSqlProxy.egressCIDRs.
+    - to:
+        - ipBlock:
+            cidr: "199.36.153.8/30"
+      ports:
+        - protocol: TCP
+          port: 3307
+        - protocol: TCP
+          port: 443
+    - to:
+        - ipBlock:
+            cidr: "169.254.169.254/32"
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+
+---
+# Source: app/templates/network-policy.yaml
+# ---- 6. Allow Frontend -> Backend API (the WAF when it is on) + DNS ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-allow-frontend-to-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: frontend
+      app.kubernetes.io/instance: svc
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: backend
+              app.kubernetes.io/instance: svc
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+
+---
+# Source: app/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: svc-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: backend
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: svc
+      app.kubernetes.io/instance: svc
+      app.kubernetes.io/component: backend
+
+---
+# Source: app/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: svc-frontend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: frontend
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: svc
+      app.kubernetes.io/instance: svc
+      app.kubernetes.io/component: frontend
+
+---
+# Source: app/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: svc
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+  annotations:
+    checkov.io/skip1: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+automountServiceAccountToken: false
+
+---
+# Source: app/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: svc-config
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: config
+  annotations:
+    checkov.io/skip1: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+data:
+  API_VERSION: v1
+  AUTH_PROXY_CIDRS: ""
+  BACKEND_ENTRY: app.backend.main:app
+  BACKEND_HOST: 0.0.0.0
+  BACKEND_PORT: "8000"
+  DB_NAME: service_template
+  DB_PORT: "5432"
+  DEBUG: "false"
+  ENV: dev
+  FRONTEND_HOST: 0.0.0.0
+  FRONTEND_IMPL: react
+  FRONTEND_PORT: "3000"
+  FRONTEND_REACT_SERVER: /app/frontend/.next/standalone/server.js
+  FRONTEND_ROOT: /app/frontend
+  LOG_LEVEL: INFO
+  LOG_REQUESTS: "true"
+  MAX_REQUEST_BODY_BYTES: "10485760"
+  METRICS_PORT: "9102"
+  RATE_LIMIT_DEFAULT: 100/minute
+  TRUST_CF_CONNECTING_IP: "false"
+  TRUSTED_PROXY_CIDRS: ""
+  # The drain, under its one name: the deprecated BACKEND_GRACEFUL_TIMEOUT is folded in, never rendered.
+  BACKEND_GRACEFUL_TIMEOUT_SECONDS: "30"
+  # Runtime proxy target for the frontend's same-origin calls to /api/v1, /api/docs and /api/openapi.json
+  # (frontend-nextjs/proxy.ts reads it per request). The in-cluster backend Service, or the WAF Service
+  # when waf.enabled (chart.backendURL); the browser never sees it. A runtime env, so one image
+  # serves every environment.
+  BACKEND_URL: "http://svc-backend:8000"
+  # Host values the backend accepts (a 400 otherwise); probes are exempt. Set
+  # config.ALLOWED_HOSTS to take over the list.
+  ALLOWED_HOSTS: "myservice.your-domain.example,svc-backend,svc-backend.app,svc-backend.app.svc,svc-backend.app.svc.cluster.local"
+  # DB_HOST: loopback with the Cloud SQL Auth Proxy sidecar, else the internal Postgres Service
+  # (computed from the db namespace) for local/dev/qa, or the managed DB host (chart.dbHostValue).
+  DB_HOST: "127.0.0.1"
+
+---
+# Source: app/templates/services.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: backend
+  annotations:
+    checkov.io/skip1: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9102"
+    prometheus.io/path: "/metrics"
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+    - name: metrics
+      port: 9102
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: backend
+
+---
+# Source: app/templates/services.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-frontend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: frontend
+  annotations:
+    checkov.io/skip1: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: frontend
+
+---
+# Source: app/templates/backend-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: backend
+  annotations:
+    checkov.io/skip1: CKV_K8S_11=A CPU request and no CPU limit (ADR-0012)
+    checkov.io/skip2: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+spec:
+  # Omit replicas when the HPA owns scaling: a static value here would be
+  # three-way-merged back on every `helm upgrade`, clobbering the live count
+  # (C-M4). The HPA's minReplicas is the effective floor when enabled.
+  revisionHistoryLimit: 3
+  # Zero-downtime: never fewer ready Pods than desired; the readiness probe gates each step.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+  minReadySeconds: 10
+  progressDeadlineSeconds: 600
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: svc
+      app.kubernetes.io/instance: svc
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: svc
+        app.kubernetes.io/instance: svc
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/version: "1.0.0"
+        helm.sh/chart: app-0.1.0
+        environment: dev
+        app.kubernetes.io/component: backend
+      annotations:
+        # Rolling update on ConfigMap change (Helm recomputes the hash).
+        checksum/config: sha256 4edb8b93501301fe5923386263c3de5e4f8732995cf2f31cb50ee2e3a6ae55c4
+    spec:
+      serviceAccountName: svc
+      automountServiceAccountToken: false      
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        # The group of the image's files (the Dockerfile's chown, the backend's passwd entry).
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        
+        
+        - name: cloud-sql-proxy
+          image: registry.your-domain.example/cloud-sql-proxy:9.9.9
+          imagePullPolicy: IfNotPresent
+          restartPolicy: Always
+          args:
+            - --structured-logs
+            - --port=5432
+            - --health-check
+            - --http-port=9091
+            # The kubelet probes the Pod IP; the proxy answers on loopback only unless told otherwise.
+            - --http-address=0.0.0.0
+            - "your-project:your-region:your-instance"
+          startupProbe:
+            httpGet:
+              path: /startup
+              port: 9091
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1234
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 80m
+              memory: 192Mi
+            limits:
+              cpu: 300m
+              memory: 192Mi
+      containers:
+        - name: backend
+          image: backend:dev
+          imagePullPolicy: IfNotPresent
+          # The Python launcher serves the ASGI app with Uvicorn, in this one process. It reads
+          # BACKEND_{BIND,PORT}, BACKEND_GRACEFUL_TIMEOUT_SECONDS and BACKEND_KEEPALIVE_TIMEOUT from the ConfigMap.
+          command:
+            - /usr/bin/tini
+            - -s
+            - --
+            - /app/.venv/bin/python
+            - -m
+            - app.backend.serve
+          envFrom:
+            - configMapRef:
+                name: svc-config
+          # The Secret is files under SECRETS_DIR, never env. The settings build the Postgres URL from
+          # DB_HOST/DB_PORT/DB_NAME (ConfigMap) and DB_USER/DB_PASSWORD (files). A SECRETS_DIR that is
+          # not mounted stops the backend instead of falling back to local SQLite.
+          env:
+            # The node's IP (downward API), so the app can reach a node-local agent, for example an
+            # OpenTelemetry collector DaemonSet on hostPort (http://$(HOST_IP):4318).
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+            - name: SECRETS_DIR
+              value: /run/secrets/app
+            # Names this release's rate-limit keys and traces, so releases that share a store do not mix.
+            - name: SERVICE_NAME
+              value: "svc"
+            
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+            - name: metrics
+              containerPort: 9102
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 200m
+              memory: 1Gi
+            limits:
+              memory: 1Gi
+          # Startup and liveness are process-only (/healthz): the migration Job can outlast the startup
+          # budget, and a Pod must not be restarted for waiting on it. Only readiness checks the schema.
+          startupProbe:
+            httpGet:
+              path: /api/v1/healthz
+              port: http
+            failureThreshold: 30
+            periodSeconds: 5
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/v1/healthz
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              # Let the endpoint leave the Services before SIGTERM. The native sleep action: the
+              # image has no shell to exec (GA in Kubernetes 1.34).
+              sleep:
+                seconds: 5
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: app-secret
+              mountPath: /run/secrets/app
+              readOnly: true
+            
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true   # writable paths are emptyDir below (C-L4)
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+        - name: app-secret
+          secret:
+            secretName: svc-secret
+            defaultMode: 0440
+        
+      terminationGracePeriodSeconds: 45
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: backend
+          matchLabelKeys: [pod-template-hash]
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/component: backend
+                topologyKey: kubernetes.io/hostname
+
+---
+# Source: app/templates/frontend-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-frontend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: frontend
+  annotations:
+    checkov.io/skip1: CKV_K8S_11=A CPU request and no CPU limit (ADR-0012)
+    checkov.io/skip2: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+spec:
+  # Omit replicas when the HPA owns scaling — a static value would be
+  # three-way-merged back on `helm upgrade` and clobber the live count (C-M4).
+  revisionHistoryLimit: 3
+  # Zero-downtime: never fewer ready Pods than desired; the readiness probe gates each step.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+  minReadySeconds: 10
+  progressDeadlineSeconds: 600
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: svc
+      app.kubernetes.io/instance: svc
+      app.kubernetes.io/component: frontend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: svc
+        app.kubernetes.io/instance: svc
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/version: "1.0.0"
+        helm.sh/chart: app-0.1.0
+        environment: dev
+        app.kubernetes.io/component: frontend
+      annotations:
+        checksum/config: sha256 4edb8b93501301fe5923386263c3de5e4f8732995cf2f31cb50ee2e3a6ae55c4
+    spec:
+      serviceAccountName: svc
+      automountServiceAccountToken: false      
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        # The group of the image's files (the Dockerfile's chown, the backend's passwd entry).
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: frontend
+          image: frontend:dev
+          imagePullPolicy: IfNotPresent
+          command:
+            # Distroless frontend: node lives under /nodejs/bin and is NOT on PATH,
+            # so the binary is pinned absolutely (same path the Dockerfile healthcheck
+            # uses). The old `node` (PATH-relative) form assumed node:-slim and gave
+            # "node: not found" -> exit 127 on the distroless image.
+            - /nodejs/bin/node
+          args:
+            - server.js
+          envFrom:
+            - configMapRef:
+                name: svc-config
+          env:
+            - name: PORT
+              value: "3000"
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            # The browser calls same-origin /api/v1; the Next.js server proxies
+            # it to the backend using BACKEND_URL from this ConfigMap (envFrom).
+            # NEXT_PUBLIC_API_URL is left to the same-origin default — it is a
+            # build-time var and cannot vary per env, so it must not be set here.
+            # The node's IP (downward API), so the app can reach a node-local agent, for example an
+            # OpenTelemetry collector DaemonSet on hostPort (http://$(HOST_IP):4318).
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 1Gi
+            limits:
+              memory: 1Gi
+          startupProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            failureThreshold: 20
+            periodSeconds: 5
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              # Let the endpoint leave the Services before SIGTERM, so in-flight requests drain
+              # instead of being cut off. The native sleep action: the image has no shell
+              # (GA in Kubernetes 1.34). On SIGTERM Next.js stops accepting, waits for open
+              # connections and exits (shutdown.frontendDrainSeconds bounds that wait).
+              sleep:
+                seconds: 5
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true   # writable paths are emptyDir below (C-L4)
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: frontend
+          matchLabelKeys: [pod-template-hash]
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/component: frontend
+                topologyKey: kubernetes.io/hostname
+
+---
+# Source: app/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: svc-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: backend
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: svc-backend
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 10
+          periodSeconds: 60
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 60
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+      selectPolicy: Max
+
+---
+# Source: app/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: svc-frontend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: frontend
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: svc-frontend
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 10
+          periodSeconds: 60
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 60
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+      selectPolicy: Max
+
+---
+# Source: app/templates/migration-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: svc-migrate-r1
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: migration
+  annotations:
+    # Keep the Job when a rollback or upgrade removes this revision from the release (Helm skips
+    # deleting resources with this policy), so a failed migration's logs survive the automatic
+    # rollback. migration.ttlSecondsAfterFinished (24 hours by default) still removes it.
+    "helm.sh/resource-policy": keep
+    checkov.io/skip1: CKV_K8S_11=A CPU request and no CPU limit (ADR-0012)
+    checkov.io/skip2: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: svc
+        app.kubernetes.io/instance: svc
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/version: "1.0.0"
+        helm.sh/chart: app-0.1.0
+        environment: dev
+        app.kubernetes.io/component: migration
+    spec:
+      serviceAccountName: svc
+      automountServiceAccountToken: false      
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        
+        
+        - name: cloud-sql-proxy
+          image: registry.your-domain.example/cloud-sql-proxy:9.9.9
+          imagePullPolicy: IfNotPresent
+          restartPolicy: Always
+          args:
+            - --structured-logs
+            - --port=5432
+            - --health-check
+            - --http-port=9091
+            # The kubelet probes the Pod IP; the proxy answers on loopback only unless told otherwise.
+            - --http-address=0.0.0.0
+            - "your-project:your-region:your-instance"
+          startupProbe:
+            httpGet:
+              path: /startup
+              port: 9091
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1234
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 80m
+              memory: 192Mi
+            limits:
+              cpu: 300m
+              memory: 192Mi
+        - name: wait-for-db
+          image: postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Waiting for PostgreSQL at ${DB_HOST}:${DB_PORT} ..."
+              # -U only labels the attempt (pg_isready does not authenticate), but libpq refuses to
+              # attempt one without a user, and this UID has no passwd entry.
+              DB_USER=$(cat "${DB_USER_FILE}")
+              until pg_isready -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}"; do
+                echo "  PostgreSQL not ready, retrying in 2s ..."
+                sleep 2
+              done
+              echo "PostgreSQL is ready."
+          env:
+            - name: DB_USER_FILE
+              value: /run/secrets/db/DB_USER
+            - name: DB_HOST
+              value: "127.0.0.1"
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: "service_template"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: db-user
+              mountPath: /run/secrets/db
+              readOnly: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true   # the only writable path is the /tmp emptyDir
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: migrate
+          image: backend:dev
+          imagePullPolicy: IfNotPresent
+          # The database host, port and name come from the env below (values, never the app
+          # ConfigMap); the user and password are files under SECRETS_DIR, from which the settings
+          # build the database URL.
+          command:
+            - /usr/bin/tini
+            - --
+            - /app/.venv/bin/python
+            - -m
+            - app.backend.db.run_migrations
+          env:
+            - name: DB_HOST
+              value: "127.0.0.1"
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: "service_template"
+            
+            - name: ENV
+              value: "dev"
+            - name: SECRETS_DIR
+              value: /run/secrets/app
+            
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: app-secret
+              mountPath: /run/secrets/app
+              readOnly: true
+            
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true   # the only writable path is the /tmp emptyDir
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+        # The wait step (a third-party client image) gets only the user it names, as a file (read
+        # through the Pod's fsGroup); migrate gets the whole app Secret, the settings' source.
+        - name: db-user
+          secret:
+            secretName: svc-secret
+            defaultMode: 0440
+            items:
+              - {key: DB_USER, path: DB_USER}
+        - name: app-secret
+          secret:
+            secretName: svc-secret
+            defaultMode: 0440
+        
+
+---
+# Source: app/templates/gke-policies.yaml
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: svc-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  default:
+    timeoutSec: 90
+    logging:
+      enabled: true
+      sampleRate: 500000
+  targetRef:
+    group: ""
+    kind: Service
+    name: svc-backend
+
+---
+# Source: app/templates/gke-policies.yaml
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: svc-frontend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  default:
+    timeoutSec: 90
+    logging:
+      enabled: true
+      sampleRate: 500000
+  targetRef:
+    group: ""
+    kind: Service
+    name: svc-frontend
+
+---
+# Source: app/templates/httproute.yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: svc-root
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  parentRefs:
+    - name: your-gateway
+      namespace: gateway-system
+  hostnames:
+    - "myservice.your-domain.example"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api"
+      backendRefs:
+        - name: svc-backend
+          port: 8000
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/"
+      backendRefs:
+        - name: svc-frontend
+          port: 3000
+
+---
+# Source: app/templates/gke-policies.yaml
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: svc-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  default:
+    config:
+      type: HTTP
+      httpHealthCheck:
+        requestPath: /api/v1/health
+        port: 8000
+  targetRef:
+    group: ""
+    kind: Service
+    name: svc-backend
+
+---
+# Source: app/templates/gke-policies.yaml
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: svc-frontend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  default:
+    config:
+      type: HTTP
+      httpHealthCheck:
+        requestPath: /api/healthz
+        port: 3000
+  targetRef:
+    group: ""
+    kind: Service
+    name: svc-frontend

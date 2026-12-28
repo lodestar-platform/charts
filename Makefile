@@ -3,8 +3,9 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 export PATH := $(CURDIR)/.tools/bin:$(PATH)
+export HELM_PLUGINS := $(CURDIR)/.tools/helm-plugins
 
-.PHONY: help tools check workflows-check scripts-check charts-check ci-chart-tests docs-links docs-shell-lint secrets-check
+.PHONY: help tools check workflows-check scripts-check charts-check ci-chart-tests docs-links docs-shell-lint secrets-check scripts-test
 
 help: ## List these commands
 	@awk -F':.*## ' '/^[a-z-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -12,28 +13,27 @@ help: ## List these commands
 tools: ## Install the pinned tools into ./.tools
 	@scripts/tools.sh install
 
-check: workflows-check scripts-check charts-check docs-links docs-shell-lint secrets-check ## Run all the checks
+check: workflows-check scripts-check charts-check scripts-test docs-links docs-shell-lint secrets-check ## Run all the checks
 
 workflows-check: ## actionlint and zizmor (offline)
 	@actionlint
 	@zizmor --offline --no-progress .github
 
 scripts-check: ## shellcheck and shfmt -d
-	@shellcheck -x scripts/*.sh
+	@shellcheck -x scripts/*.sh tests/scripts/*.bats
 	@shfmt -d -i 2 -ci scripts/*.sh
+
+scripts-test: ## The shell tests (tests/scripts)
+	@bats tests/scripts
 
 charts-check: ## helm lint and the chart tests of each chart
 	@helm lint app-lib
 	@$(MAKE) --no-print-directory ci-chart-tests CHART=app-lib
 
-# The chart gate of CI calls this once for each chart, CHART naming its folder. A library chart renders only inside a
-# chart that uses it: tests/lib-user, with the library below its charts/. The dependency is written into the copy only:
-# the chart checks of CI refuse a committed one that is not a signed package from a registry.
+# The chart gate of CI calls this once for each chart, CHART naming its folder, with its own helm and helm-unittest.
 ci-chart-tests: ## The tests of one chart (CHART=app-lib)
 	@test -n "$(CHART)" || { echo 'ci-chart-tests: set CHART=<folder>' >&2; exit 2; }
-	@[[ "$(CHART)" != app-lib ]] || { t="$$(mktemp -d)" && cp -r app-lib/tests/lib-user/. "$$t" && mkdir "$$t/charts" && \
-	  cp -r app-lib "$$t/charts/" && printf 'dependencies:\n  - {name: app-lib, version: ">=0.0.0-0"}\n' >>"$$t/Chart.yaml" && helm lint "$$t" && out="$$(helm template t "$$t")" && grep -q 'name: lib-user' <<<"$$out"; \
-	  s=$$?; rm -rf "$$t"; exit $$s; }
+	@[[ "$(CHART)" != app-lib ]] || scripts/chart-tests.sh
 
 docs-links: ## Check the relative links and anchors of the Markdown files, offline
 	@lychee --offline --no-progress --include-fragments --exclude-path '\.tools' --root-dir "$(CURDIR)" '**/*.md'

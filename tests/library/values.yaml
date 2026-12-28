@@ -1,0 +1,15 @@
+# Test defaults. scripts/chart-tests.sh puts this file in place of app-lib/values.yaml in its copy of the library.
+probe:
+  plain: library
+  set: library
+  flag: true
+  zero: 5
+  text: library
+  none: library # the project's values.yaml sets null
+  env: library # an environment file sets null
+  envSet: library # the project sets it, then an environment file sets null
+  below: library # null below app-lib:
+  block: {x: 1} # an environment file sets null
+  list: [a, b]
+  emptied: [a] # the project sets an empty list
+  map: {kept: 1, changed: 1, below: 1}

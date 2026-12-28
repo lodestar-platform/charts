@@ -1,0 +1,1729 @@
+---
+# Source: app/templates/db-network-policy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-postgresql-access
+  namespace: app-db
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: postgresql
+      app.kubernetes.io/instance: svc
+  policyTypes:
+    - Ingress
+  ingress:
+    # Backend pods from the app namespace.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              tier: app-ns
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: backend
+              app.kubernetes.io/instance: svc
+      ports:
+        - protocol: TCP
+          port: 5432
+    # Migration Job pods from the app namespace.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              tier: app-ns
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: migration
+              app.kubernetes.io/instance: svc
+      ports:
+        - protocol: TCP
+          port: 5432
+    # The backup and verify jobs of this release, in this (the database) namespace.
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [backup, backup-verification]
+            matchLabels:
+              app.kubernetes.io/instance: svc
+      ports:
+        - protocol: TCP
+          port: 5432
+
+---
+# Source: app/templates/db-network-policy.yaml
+# The backup and verify Pods of this release: nothing connects to them, and they reach PostgreSQL and
+# DNS only (the dump goes to their volume).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-pg-backup-access
+  namespace: app-db
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [backup, backup-verification]
+    matchLabels:
+      app.kubernetes.io/instance: svc
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: postgresql
+              app.kubernetes.io/instance: svc
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+
+---
+# Source: app/templates/network-policy.yaml
+# ---- 1. Default deny all ingress and egress ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-default-deny
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+
+---
+# Source: app/templates/network-policy.yaml
+# ---- 2. Allow the edge -> frontend (peers per edge.mode, chart.edgePeers) ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-allow-to-frontend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: frontend
+      app.kubernetes.io/instance: svc
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gateway-system
+      ports:
+        - protocol: TCP
+          port: 3000
+
+---
+# Source: app/templates/network-policy.yaml
+# ---- 3. Allow -> backend: the frontend's server-side calls and the edge, or, with the WAF on,
+#         only the WAF; plus networkPolicy.backendExtraIngressPeers (the only way around the WAF) and
+#         the metrics scrape ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-allow-to-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: backend
+      app.kubernetes.io/instance: svc
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: frontend
+              app.kubernetes.io/instance: svc
+      ports:
+        - protocol: TCP
+          port: 8000
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gateway-system
+      ports:
+        - protocol: TCP
+          port: 8000
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 9102
+
+---
+# Source: app/templates/network-policy.yaml
+# ---- 4. Allow Backend -> PostgreSQL (cross-namespace) + DNS ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-allow-backend-to-db
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: backend
+      app.kubernetes.io/instance: svc
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: app-db
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: postgresql
+              app.kubernetes.io/instance: svc
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+
+---
+# Source: app/templates/network-policy.yaml
+# ---- 5. Allow Migration Job -> PostgreSQL (cross-namespace) + DNS ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-allow-migration-to-db
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: migration
+      app.kubernetes.io/instance: svc
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: app-db
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: postgresql
+              app.kubernetes.io/instance: svc
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+
+---
+# Source: app/templates/network-policy.yaml
+# ---- 6. Allow Frontend -> Backend API (the WAF when it is on) + DNS ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc-allow-frontend-to-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: frontend
+      app.kubernetes.io/instance: svc
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: backend
+              app.kubernetes.io/instance: svc
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+
+---
+# Source: app/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: svc-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: backend
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: svc
+      app.kubernetes.io/instance: svc
+      app.kubernetes.io/component: backend
+
+---
+# Source: app/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: svc-frontend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: frontend
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: svc
+      app.kubernetes.io/instance: svc
+      app.kubernetes.io/component: frontend
+
+---
+# Source: app/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: svc
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+  annotations:
+    checkov.io/skip1: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+automountServiceAccountToken: false
+
+---
+# Source: app/templates/db-secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: svc-db-credentials
+  namespace: app-db
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: postgresql
+type: Opaque
+stringData:
+  username: app
+  database: service_template
+
+---
+# Source: app/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: svc-config
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: config
+  annotations:
+    checkov.io/skip1: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+data:
+  API_VERSION: v1
+  AUTH_PROXY_CIDRS: ""
+  BACKEND_ENTRY: app.backend.main:app
+  BACKEND_HOST: 0.0.0.0
+  BACKEND_PORT: "8000"
+  DB_NAME: service_template
+  DB_PORT: "5432"
+  DEBUG: "false"
+  ENV: dev
+  FRONTEND_HOST: 0.0.0.0
+  FRONTEND_IMPL: react
+  FRONTEND_PORT: "3000"
+  FRONTEND_REACT_SERVER: /app/frontend/.next/standalone/server.js
+  FRONTEND_ROOT: /app/frontend
+  LOG_LEVEL: INFO
+  LOG_REQUESTS: "true"
+  MAX_REQUEST_BODY_BYTES: "10485760"
+  METRICS_PORT: "9102"
+  RATE_LIMIT_DEFAULT: 100/minute
+  TRUST_CF_CONNECTING_IP: "false"
+  TRUSTED_PROXY_CIDRS: ""
+  # The drain, under its one name: the deprecated BACKEND_GRACEFUL_TIMEOUT is folded in, never rendered.
+  BACKEND_GRACEFUL_TIMEOUT_SECONDS: "30"
+  # Runtime proxy target for the frontend's same-origin calls to /api/v1, /api/docs and /api/openapi.json
+  # (frontend-nextjs/proxy.ts reads it per request). The in-cluster backend Service, or the WAF Service
+  # when waf.enabled (chart.backendURL); the browser never sees it. A runtime env, so one image
+  # serves every environment.
+  BACKEND_URL: "http://svc-backend:8000"
+  # Host values the backend accepts (a 400 otherwise); probes are exempt. Set
+  # config.ALLOWED_HOSTS to take over the list.
+  ALLOWED_HOSTS: "myservice.your-domain.example,svc-backend,svc-backend.app,svc-backend.app.svc,svc-backend.app.svc.cluster.local"
+  # DB_HOST: loopback with the Cloud SQL Auth Proxy sidecar, else the internal Postgres Service
+  # (computed from the db namespace) for local/dev/qa, or the managed DB host (chart.dbHostValue).
+  DB_HOST: "svc-postgresql.app-db.svc.cluster.local"
+
+---
+# Source: app/templates/pg-backup-verify-configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: svc-pg-backup-verify
+  namespace: app-db
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: backup-verification
+data:
+  pg-backup-verify.sh: "#!/bin/sh\n# -----------------------------------------------------------------------------\n# pg-backup-verify.sh — the weekly restore check of the in-cluster database, run by the\n# <fullname>-pg-backup-verify CronJob (mounted from a ConfigMap, run by postgresql.clientImage).\n# Restores the newest dump into a temporary database and fails, naming the reason, when there is\n# no dump, the dump is too old or incomplete, the restore fails, public holds no table, a listed\n# table is missing or alembic_version holds no row. The temporary database is dropped on every\n# exit, also on SIGTERM (the Job's deadline) while a database step hangs. One left by a run that\n# was killed (SIGKILL) before its drop finished is dropped at a later start.\n# Env: DB_HOST, DB_USER, DB_NAME, PGPASSFILE, PGPORT (the CronJob's; files/pg-client-lib.sh sets DB_USER, DB_NAME and PGPASSFILE from files; DB_HOST and PGPORT are the CronJob's); BACKUP_DIR (/backup);\n# VERIFY_MAX_AGE_HOURS, VERIFY_TABLES (comma-separated) and VERIFY_STALE_AFTER_SECONDS, required:\n# the chart holds the defaults (postgresql.backup.verifyMaxAgeHours, verifyTables; the stale age\n# in the verify CronJob's template, above its activeDeadlineSeconds).\n# A failure fires BackupVerifyFailed: wiki/operations-runbook.md#backupverifyfailed.\n# -----------------------------------------------------------------------------\nset -eu\n\nBACKUP_DIR=\"${BACKUP_DIR:-/backup}\"\nMAX_AGE_HOURS=\"${VERIFY_MAX_AGE_HOURS:?VERIFY_MAX_AGE_HOURS is required (postgresql.backup.verifyMaxAgeHours)}\"\nTABLES=\"${VERIFY_TABLES:?VERIFY_TABLES is required and must name at least one table (postgresql.backup.verifyTables)}\"\nSTALE_AFTER=\"${VERIFY_STALE_AFTER_SECONDS:?VERIFY_STALE_AFTER_SECONDS is required (the verify CronJob sets it)}\"\n: \"${DB_HOST?set by the CronJob}\" \"${DB_USER?set by pg-client-lib.sh}\" \"${DB_NAME?set by pg-client-lib.sh}\"\nTEMP_DB=\"\"\nSTEPS=\"\"\n\nfail() {\n  echo \"ERROR: $*\" >&2\n  exit 1\n}\n\n# psql_on DATABASE ARGS... (sh has no local variables: _on_db is this function's own).\npsql_on() {\n  _on_db=\"$1\"\n  shift\n  psql -v ON_ERROR_STOP=1 -X -q -t -A -h \"${DB_HOST}\" -U \"${DB_USER}\" -d \"${_on_db}\" \"$@\"\n}\n\n# FORCE (PostgreSQL 13 and later) ends a session still attached to the database: after a signal,\n# the interrupted restore's psql is still running.\ncleanup() {\n  rc=$?\n  if [ -n \"${TEMP_DB}\" ]; then\n    if ! psql_on \"${DB_NAME}\" -c \"DROP DATABASE IF EXISTS \\\"${TEMP_DB}\\\" WITH (FORCE);\"; then\n      echo \"ERROR: could not drop the temporary database ${TEMP_DB}\" >&2\n      [ \"${rc}\" -ne 0 ] || rc=1\n    fi\n  fi\n  exit \"${rc}\"\n}\ntrap cleanup EXIT\n# A signal stops the database steps and exits, so cleanup drops the database: 143 is 128 + TERM.\non_signal() {\n  trap '' INT TERM\n  [ -z \"${STEPS}\" ] || kill \"${STEPS}\" 2>/dev/null || true\n  exit 143\n}\ntrap on_signal INT TERM\n\nTABLE_LIST=$(echo \"${TABLES}\" | tr ',' ' ')\nfor t in ${TABLE_LIST}; do\n  case \"${t}\" in\n    '' | [0-9]* | *[!a-z0-9_]*) fail \"verifyTables: '${t}' is not a lower-case table name (an unqualified table in public)\" ;;\n  esac\ndone\n\necho \"Starting backup verification ...\"\n# shellcheck disable=SC2012 # the dump names are the chart's own (<name>-<timestamp>.sql.gz)\nLATEST_BACKUP=$(ls -t \"${BACKUP_DIR}\"/*.sql.gz 2>/dev/null | head -n1 || true)\n[ -n \"${LATEST_BACKUP}\" ] || fail \"no dump (*.sql.gz) in ${BACKUP_DIR}: see BackupJobFailed and BackupTooOld in the runbook\"\necho \"Latest backup: ${LATEST_BACKUP}\"\n\nAGE_HOURS=$((($(date +%s) - $(date -r \"${LATEST_BACKUP}\" +%s)) / 3600))\nif [ \"${AGE_HOURS}\" -ge \"${MAX_AGE_HOURS}\" ]; then\n  fail \"the newest dump is ${AGE_HOURS} hours old, older than ${MAX_AGE_HOURS} hours (verifyMaxAgeHours): the nightly backup is not running; see BackupTooOld in the runbook\"\nfi\n\ngunzip -t \"${LATEST_BACKUP}\" 2>/dev/null || fail \"${LATEST_BACKUP} is not a readable gzip file\"\n# pg_dump writes this trailer last (newer releases add only an \\unrestrict line after it):\n# without it the dump was cut short.\ngunzip -c \"${LATEST_BACKUP}\" | tail -n 10 | grep -q '^-- PostgreSQL database dump complete' ||\n  fail \"${LATEST_BACKUP} is incomplete: it lacks pg_dump's closing '-- PostgreSQL database dump complete'\"\n\n# This script's temporary databases: verify_backup_<UTC second>_<8 random hex digits>, unique even\n# for a hand-run check that starts in the same second as the scheduled one.\nOWN_NAME='^verify_backup_[0-9]{14}_[0-9a-f]{8}$'\n\n# Every database step runs in a background subshell that the script waits for: sh defers a trap\n# while a foreground command runs, and runs it at once during wait. So a SIGTERM while psql hangs\n# reaches on_signal, and the drop is issued within the Pod's termination grace period.\nstep() {\n  \"$@\" &\n  STEPS=$!\n  wait \"${STEPS}\"\n}\n\n# Temporary databases of earlier runs that were killed before their drop finished: only names of\n# this script's own format, never the connected database or one with a live session, and only\n# those older than VERIFY_STALE_AFTER_SECONDS (longer than any run may last: the Job's deadline\n# and its Pod's termination grace period together are below it). One that cannot be dropped is\n# reported, not fatal.\ndrop_stale() {\n  DATABASES=$(psql_on \"${DB_NAME}\" -c \"SELECT datname FROM pg_database WHERE datname <> current_database() AND datname NOT IN (SELECT datname FROM pg_stat_activity WHERE datname IS NOT NULL);\") ||\n    fail \"query failed: listing earlier temporary databases\"\n  CUTOFF=$(date -u -d \"@$(($(date +%s) - STALE_AFTER))\" +%Y%m%d%H%M%S) ||\n    fail \"could not compute the stale cut-off (date -u -d @SECONDS is not supported by this date)\"\n  for stale in $(printf '%s\\n' \"${DATABASES}\" | grep -E \"${OWN_NAME}\" || true); do\n    stamp=${stale#verify_backup_}\n    stamp=${stamp%_*}\n    [ \"${stamp}\" -lt \"${CUTOFF}\" ] || continue\n    echo \"Dropping a temporary database left by an earlier run: ${stale}\"\n    psql_on \"${DB_NAME}\" -c \"DROP DATABASE IF EXISTS \\\"${stale}\\\";\" ||\n      echo \"WARNING: could not drop ${stale}; drop it by hand once no verify Job is active\" >&2\n  done\n}\n\nrestore_and_check() {\n  psql_on \"${DB_NAME}\" -c \"CREATE DATABASE \\\"${TEMP_DB}\\\";\"\n\n  gunzip -c \"${LATEST_BACKUP}\" | psql_on \"${TEMP_DB}\" >/dev/null || fail \"restore failed: psql stopped on an error restoring ${LATEST_BACKUP}\"\n\n  PUBLIC_TABLES=$(psql_on \"${TEMP_DB}\" -c \"SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';\") ||\n    fail \"query failed: counting the tables in public\"\n  [ \"${PUBLIC_TABLES}\" -gt 0 ] || fail \"the restored database has no table in schema public\"\n  echo \"Tables in public: ${PUBLIC_TABLES}\"\n\n  for t in ${TABLE_LIST}; do\n    found=$(psql_on \"${TEMP_DB}\" -c \"SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = '${t}';\") ||\n      fail \"query failed: looking up table ${t}\"\n    [ \"${found}\" -eq 1 ] || fail \"table ${t} is missing from the restored database (verifyTables)\"\n  done\n\n  ROWS=$(psql_on \"${TEMP_DB}\" -c \"SELECT count(*) FROM alembic_version;\") || fail \"query failed: reading alembic_version\"\n  [ \"${ROWS}\" -gt 0 ] || fail \"alembic_version holds no row: the dump has the schema but no migration revision\"\n}\n\nstep drop_stale\nTEMP_DB=\"verify_backup_$(date -u +%Y%m%d%H%M%S)_$(od -An -N4 -tx1 /dev/urandom | tr -d ' \\n')\"\nprintf '%s\\n' \"${TEMP_DB}\" | grep -Eq \"${OWN_NAME}\" || fail \"could not make a temporary database name (${TEMP_DB})\"\nstep restore_and_check\n\necho \"Backup verification completed successfully.\"\n"
+
+---
+# Source: app/templates/pg-client-lib-configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: svc-pg-client-lib
+  namespace: app-db
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: backup
+data:
+  pg-client-lib.sh: "# shellcheck shell=sh\n# -----------------------------------------------------------------------------\n# pg-client-lib.sh — sourced (`. file`) by the backup and the restore-check CronJobs (mounted from\n# the <fullname>-pg-client-lib ConfigMap), POSIX sh for the client image's busybox.\n# Reads the database's credentials from the mounted Secret files and sets, for libpq and the script:\n#   DB_USER, DB_NAME  from the files named by DB_USER_FILE and DB_NAME_FILE;\n#   PGPASSFILE        a password file (default /tmp/.pgpass), from the file named by DB_PASSWORD_FILE.\n#                     It is written to a new private file beside it (mktemp, mode 600) and moved to the\n#                     name only when the write worked: a half-written file never gets the final name, and\n#                     a failure leaves what was there.\n#                     The password never goes through argv or the environment.\n# Why a file of our own: a Secret volume is group-readable (fsGroup), and libpq ignores a password\n# file with group or world access. In the entry, `\\` and `:` are escaped.\n# Fails (return 1, so the caller must write `. file || exit 1`: errexit is ignored on the left of `||`)\n# with a message naming the variable and the file, never its content: a missing variable, an unreadable\n# or empty file (an empty password is refused here, not left to fail later as a login error), an\n# unwritable PGPASSFILE.\n# -----------------------------------------------------------------------------\n\n# pg_client_lib_read_cred NAME FILE: prints the file's content, or says why it cannot.\npg_client_lib_read_cred() {\n  [ -r \"$2\" ] || {\n    echo \"db-credentials: cannot read $1 ($2)\" >&2; return 1\n  }\n  _cred=$(cat \"$2\") || {\n    echo \"db-credentials: cannot read $1 ($2)\" >&2; return 1\n  }\n  [ -n \"${_cred}\" ] || {\n    echo \"db-credentials: $1 ($2) is empty\" >&2; return 1\n  }\n  printf '%s' \"${_cred}\"\n}\n\nfor _v in DB_USER_FILE DB_NAME_FILE DB_PASSWORD_FILE; do\n  eval \"[ -n \\\"\\${${_v}:-}\\\" ]\" || {\n    echo \"db-credentials: ${_v} is not set\" >&2\n    unset _v; return 1\n  }\ndone\n: \"${DB_USER_FILE?set by the CronJob}\" \"${DB_NAME_FILE?set by the CronJob}\" \"${DB_PASSWORD_FILE?set by the CronJob}\"\nDB_USER=$(pg_client_lib_read_cred DB_USER_FILE \"${DB_USER_FILE}\") || {\n  unset _cred _v; return 1\n}\nDB_NAME=$(pg_client_lib_read_cred DB_NAME_FILE \"${DB_NAME_FILE}\") || {\n  unset _cred _v; return 1\n}\npg_client_lib_read_cred DB_PASSWORD_FILE \"${DB_PASSWORD_FILE}\" >/dev/null || {\n  unset _cred _v; return 1\n}\nPGPASSFILE=\"${PGPASSFILE:-/tmp/.pgpass}\"\n# pg_client_lib_write_pgpass: writes the entry to a new file beside PGPASSFILE, then moves it over the name.\npg_client_lib_write_pgpass() {\n  [ ! -d \"${PGPASSFILE}\" ] || return 1 # mv would put the file inside it\n  _new=$(mktemp \"${PGPASSFILE}.XXXXXX\") || return 1\n  if { printf '*:*:*:*:' && sed 's/[\\\\:]/\\\\&/g' \"${DB_PASSWORD_FILE}\"; } >\"${_new}\"; then\n    # The entry is the 8-byte prefix, the password and one more byte for each `\\` or `:` in it. Another\n    # size means a write that failed without an error (a full disk): a failure like the others.\n    _size=$(wc -c <\"${_new}\")\n    _want=$({\n      cat \"${DB_PASSWORD_FILE}\"\n      tr -cd '\\\\:' <\"${DB_PASSWORD_FILE}\"\n    } | wc -c)\n    if [ \"${_size}\" -eq $((_want + 8)) ]; then\n      mv -f \"${_new}\" \"${PGPASSFILE}\" && return 0\n    else\n      echo \"db-credentials: the new password file has ${_size} bytes, not $((_want + 8))\" >&2\n    fi\n  fi\n  rm -f \"${_new}\"\n  return 1\n}\npg_client_lib_write_pgpass ||\n  {\n    echo \"db-credentials: cannot write the password file ${PGPASSFILE}\" >&2\n    unset _cred _v _new _size _want; return 1\n  }\nexport DB_USER DB_NAME PGPASSFILE\nunset _cred _v _new _size _want # the password must not stay in a variable of the sourcing shell\n"
+
+---
+# Source: app/templates/pg-backup-cronjob.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: svc-pg-backup-pvc
+  namespace: app-db
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: backup
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard
+  resources:
+    requests:
+      storage: "50Gi"
+
+---
+# Source: app/templates/services.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: backend
+  annotations:
+    checkov.io/skip1: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9102"
+    prometheus.io/path: "/metrics"
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+    - name: metrics
+      port: 9102
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: backend
+
+---
+# Source: app/templates/services.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-frontend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: frontend
+  annotations:
+    checkov.io/skip1: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: frontend
+
+---
+# Source: app/templates/services.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-postgresql
+  namespace: app-db
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: postgresql
+spec:
+  type: ClusterIP
+  clusterIP: None        # headless — StatefulSet needs stable, per-pod network IDs (C-L6)
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: postgresql
+
+---
+# Source: app/templates/backend-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: backend
+  annotations:
+    checkov.io/skip1: CKV_K8S_11=A CPU request and no CPU limit (ADR-0012)
+    checkov.io/skip2: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+spec:
+  # Omit replicas when the HPA owns scaling: a static value here would be
+  # three-way-merged back on every `helm upgrade`, clobbering the live count
+  # (C-M4). The HPA's minReplicas is the effective floor when enabled.
+  revisionHistoryLimit: 3
+  # Zero-downtime: never fewer ready Pods than desired; the readiness probe gates each step.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+  minReadySeconds: 10
+  progressDeadlineSeconds: 600
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: svc
+      app.kubernetes.io/instance: svc
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: svc
+        app.kubernetes.io/instance: svc
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/version: "1.0.0"
+        helm.sh/chart: app-0.1.0
+        environment: dev
+        app.kubernetes.io/component: backend
+      annotations:
+        # Rolling update on ConfigMap change (Helm recomputes the hash).
+        checksum/config: sha256 099eb29cbe9804ccbb36cbb47941ffd85a722e8fba4a956c6af11d73ff962da3
+    spec:
+      serviceAccountName: svc
+      automountServiceAccountToken: false      
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        # The group of the image's files (the Dockerfile's chown, the backend's passwd entry).
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backend
+          image: backend:dev
+          imagePullPolicy: IfNotPresent
+          # The Python launcher serves the ASGI app with Uvicorn, in this one process. It reads
+          # BACKEND_{BIND,PORT}, BACKEND_GRACEFUL_TIMEOUT_SECONDS and BACKEND_KEEPALIVE_TIMEOUT from the ConfigMap.
+          command:
+            - /usr/bin/tini
+            - -s
+            - --
+            - /app/.venv/bin/python
+            - -m
+            - app.backend.serve
+          envFrom:
+            - configMapRef:
+                name: svc-config
+          # The Secret is files under SECRETS_DIR, never env. The settings build the Postgres URL from
+          # DB_HOST/DB_PORT/DB_NAME (ConfigMap) and DB_USER/DB_PASSWORD (files). A SECRETS_DIR that is
+          # not mounted stops the backend instead of falling back to local SQLite.
+          env:
+            # The node's IP (downward API), so the app can reach a node-local agent, for example an
+            # OpenTelemetry collector DaemonSet on hostPort (http://$(HOST_IP):4318).
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+            - name: SECRETS_DIR
+              value: /run/secrets/app
+            # Names this release's rate-limit keys and traces, so releases that share a store do not mix.
+            - name: SERVICE_NAME
+              value: "svc"
+            
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+            - name: metrics
+              containerPort: 9102
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 200m
+              memory: 1Gi
+            limits:
+              memory: 1Gi
+          # Startup and liveness are process-only (/healthz): the migration Job can outlast the startup
+          # budget, and a Pod must not be restarted for waiting on it. Only readiness checks the schema.
+          startupProbe:
+            httpGet:
+              path: /api/v1/healthz
+              port: http
+            failureThreshold: 30
+            periodSeconds: 5
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/v1/healthz
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              # Let the endpoint leave the Services before SIGTERM. The native sleep action: the
+              # image has no shell to exec (GA in Kubernetes 1.34).
+              sleep:
+                seconds: 5
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: app-secret
+              mountPath: /run/secrets/app
+              readOnly: true
+            
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true   # writable paths are emptyDir below (C-L4)
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+        - name: app-secret
+          secret:
+            secretName: svc-secret
+            defaultMode: 0440
+        
+      terminationGracePeriodSeconds: 45
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: backend
+          matchLabelKeys: [pod-template-hash]
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/component: backend
+                topologyKey: kubernetes.io/hostname
+
+---
+# Source: app/templates/frontend-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-frontend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: frontend
+  annotations:
+    checkov.io/skip1: CKV_K8S_11=A CPU request and no CPU limit (ADR-0012)
+    checkov.io/skip2: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+spec:
+  # Omit replicas when the HPA owns scaling — a static value would be
+  # three-way-merged back on `helm upgrade` and clobber the live count (C-M4).
+  revisionHistoryLimit: 3
+  # Zero-downtime: never fewer ready Pods than desired; the readiness probe gates each step.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+  minReadySeconds: 10
+  progressDeadlineSeconds: 600
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: svc
+      app.kubernetes.io/instance: svc
+      app.kubernetes.io/component: frontend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: svc
+        app.kubernetes.io/instance: svc
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/version: "1.0.0"
+        helm.sh/chart: app-0.1.0
+        environment: dev
+        app.kubernetes.io/component: frontend
+      annotations:
+        checksum/config: sha256 099eb29cbe9804ccbb36cbb47941ffd85a722e8fba4a956c6af11d73ff962da3
+    spec:
+      serviceAccountName: svc
+      automountServiceAccountToken: false      
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        # The group of the image's files (the Dockerfile's chown, the backend's passwd entry).
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: frontend
+          image: frontend:dev
+          imagePullPolicy: IfNotPresent
+          command:
+            # Distroless frontend: node lives under /nodejs/bin and is NOT on PATH,
+            # so the binary is pinned absolutely (same path the Dockerfile healthcheck
+            # uses). The old `node` (PATH-relative) form assumed node:-slim and gave
+            # "node: not found" -> exit 127 on the distroless image.
+            - /nodejs/bin/node
+          args:
+            - server.js
+          envFrom:
+            - configMapRef:
+                name: svc-config
+          env:
+            - name: PORT
+              value: "3000"
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            # The browser calls same-origin /api/v1; the Next.js server proxies
+            # it to the backend using BACKEND_URL from this ConfigMap (envFrom).
+            # NEXT_PUBLIC_API_URL is left to the same-origin default — it is a
+            # build-time var and cannot vary per env, so it must not be set here.
+            # The node's IP (downward API), so the app can reach a node-local agent, for example an
+            # OpenTelemetry collector DaemonSet on hostPort (http://$(HOST_IP):4318).
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 1Gi
+            limits:
+              memory: 1Gi
+          startupProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            failureThreshold: 20
+            periodSeconds: 5
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              # Let the endpoint leave the Services before SIGTERM, so in-flight requests drain
+              # instead of being cut off. The native sleep action: the image has no shell
+              # (GA in Kubernetes 1.34). On SIGTERM Next.js stops accepting, waits for open
+              # connections and exits (shutdown.frontendDrainSeconds bounds that wait).
+              sleep:
+                seconds: 5
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true   # writable paths are emptyDir below (C-L4)
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: frontend
+          matchLabelKeys: [pod-template-hash]
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/component: frontend
+                topologyKey: kubernetes.io/hostname
+
+---
+# Source: app/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: svc-backend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: backend
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: svc-backend
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 10
+          periodSeconds: 60
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 60
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+      selectPolicy: Max
+
+---
+# Source: app/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: svc-frontend
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: frontend
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: svc-frontend
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 10
+          periodSeconds: 60
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 60
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+      selectPolicy: Max
+
+---
+# Source: app/templates/postgresql-statefulset.yaml
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: svc-postgresql
+  namespace: app-db
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: postgresql
+  annotations:
+    # Checkov's per-resource skip (the other workloads keep the check): wiki/ci-cd.md.
+    checkov.io/skip1: CKV_K8S_40=The database runs as the postgres image's UID; existing data directories are owned by it, so a new UID needs a data migration; revisit with a database operator
+    checkov.io/skip2: CKV_K8S_11=A CPU request and no CPU limit (ADR-0012)
+spec:
+  serviceName: svc-postgresql
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: svc
+      app.kubernetes.io/instance: svc
+      app.kubernetes.io/component: postgresql
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: svc
+        app.kubernetes.io/instance: svc
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/version: "1.0.0"
+        helm.sh/chart: app-0.1.0
+        environment: dev
+        app.kubernetes.io/component: postgresql
+    spec:
+      # These Pods never call the Kubernetes API.
+      automountServiceAccountToken: false
+      # Non-root UID matching fsGroup: the official postgres image starts as root
+      # and drops privileges itself, so a bare runAsNonRoot would fail. PGDATA is a
+      # sub-dir of the mount so initdb can create it fresh on the writable volume.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        # RuntimeDefault seccomp + no privilege escalation / dropped caps (below)
+        # bring this pod onto the restricted PodSecurity Standard — without it the
+        # pod is only audit/warn-tolerant and is REJECTED on an enforcing cluster.
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgresql
+          image: postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+          # The port (config.DB_PORT) is unprivileged, so the server needs no capability and no
+          # privilege escalation — drop ALL to satisfy the restricted profile.
+          args: ["-c", "port=5432"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true   # writable paths are the data volume and the emptyDirs below
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - containerPort: 5432
+              name: postgres
+          env:
+            # The image reads the credentials from the files (the projected volume below).
+            - name: POSTGRES_USER_FILE
+              value: /run/secrets/postgres/POSTGRES_USER
+            - name: POSTGRES_PASSWORD_FILE
+              value: /run/secrets/postgres/POSTGRES_PASSWORD
+            - name: POSTGRES_DB_FILE
+              value: /run/secrets/postgres/POSTGRES_DB
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: postgresql-data
+              mountPath: /var/lib/postgresql/data
+            # The server's socket and lock file, and its scratch space.
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+            - name: db-credentials
+              mountPath: /run/secrets/postgres
+              readOnly: true
+            # The backup PVC's first consumer, from the install on: a WaitForFirstConsumer class binds
+            # it when this Pod schedules, so helm --wait never waits on a Pending PVC. Read-only:
+            # PostgreSQL never touches it; the backup jobs write it on this node (their podAffinity).
+            - name: backup
+              mountPath: /backup
+              readOnly: true
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              memory: 1Gi
+          livenessProbe:
+            # TCP probe, NOT pg_isready (pg_isready returns PQPING_NO_ATTEMPT even
+            # when the port is open — it crash-looped a healthy server). TCP-open is
+            # an accurate live/ready signal; Postgres binds its port within ~25ms.
+            tcpSocket:
+              port: 5432
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            tcpSocket:
+              port: 5432
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 6
+      volumes:
+        - name: db-credentials
+          projected:
+            defaultMode: 0440   # read through the Pod's fsGroup
+            sources:
+              - secret:
+                  name: svc-db-credentials
+                  items:
+                    - {key: username, path: POSTGRES_USER}
+                    - {key: database, path: POSTGRES_DB}
+              - secret:
+                  name: svc-db-credentials
+                  items:
+                    - {key: password, path: POSTGRES_PASSWORD}
+        - name: run
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+        - name: backup
+          persistentVolumeClaim:
+            claimName: svc-pg-backup-pvc
+  volumeClaimTemplates:
+    - metadata:
+        name: postgresql-data
+        labels:
+          app.kubernetes.io/name: svc
+          app.kubernetes.io/instance: svc
+          app.kubernetes.io/component: postgresql
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: standard
+        resources:
+          requests:
+            storage: "10Gi"
+
+---
+# Source: app/templates/migration-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: svc-migrate-r1
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: migration
+  annotations:
+    # Keep the Job when a rollback or upgrade removes this revision from the release (Helm skips
+    # deleting resources with this policy), so a failed migration's logs survive the automatic
+    # rollback. migration.ttlSecondsAfterFinished (24 hours by default) still removes it.
+    "helm.sh/resource-policy": keep
+    checkov.io/skip1: CKV_K8S_11=A CPU request and no CPU limit (ADR-0012)
+    checkov.io/skip2: CKV_K8S_21=The namespace comes from the release (helm --namespace), not from the file
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: svc
+        app.kubernetes.io/instance: svc
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/version: "1.0.0"
+        helm.sh/chart: app-0.1.0
+        environment: dev
+        app.kubernetes.io/component: migration
+    spec:
+      serviceAccountName: svc
+      automountServiceAccountToken: false      
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-db
+          image: postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Waiting for PostgreSQL at ${DB_HOST}:${DB_PORT} ..."
+              # -U only labels the attempt (pg_isready does not authenticate), but libpq refuses to
+              # attempt one without a user, and this UID has no passwd entry.
+              DB_USER=$(cat "${DB_USER_FILE}")
+              until pg_isready -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}"; do
+                echo "  PostgreSQL not ready, retrying in 2s ..."
+                sleep 2
+              done
+              echo "PostgreSQL is ready."
+          env:
+            - name: DB_USER_FILE
+              value: /run/secrets/db/DB_USER
+            - name: DB_HOST
+              value: "svc-postgresql.app-db.svc.cluster.local"
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: "service_template"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: db-user
+              mountPath: /run/secrets/db
+              readOnly: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true   # the only writable path is the /tmp emptyDir
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: migrate
+          image: backend:dev
+          imagePullPolicy: IfNotPresent
+          # The database host, port and name come from the env below (values, never the app
+          # ConfigMap); the user and password are files under SECRETS_DIR, from which the settings
+          # build the database URL.
+          command:
+            - /usr/bin/tini
+            - --
+            - /app/.venv/bin/python
+            - -m
+            - app.backend.db.run_migrations
+          env:
+            - name: DB_HOST
+              value: "svc-postgresql.app-db.svc.cluster.local"
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: "service_template"
+            
+            - name: ENV
+              value: "dev"
+            - name: SECRETS_DIR
+              value: /run/secrets/app
+            
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: app-secret
+              mountPath: /run/secrets/app
+              readOnly: true
+            
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true   # the only writable path is the /tmp emptyDir
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+        # The wait step (a third-party client image) gets only the user it names, as a file (read
+        # through the Pod's fsGroup); migrate gets the whole app Secret, the settings' source.
+        - name: db-user
+          secret:
+            secretName: svc-secret
+            defaultMode: 0440
+            items:
+              - {key: DB_USER, path: DB_USER}
+        - name: app-secret
+          secret:
+            secretName: svc-secret
+            defaultMode: 0440
+        
+
+---
+# Source: app/templates/pg-backup-cronjob.yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: svc-pg-backup
+  namespace: app-db
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: backup
+  annotations:
+    checkov.io/skip1: CKV_K8S_11=A CPU request and no CPU limit (ADR-0012)
+spec:
+  schedule: "0 2 * * *"
+  # revisionHistoryLimit is alpha (CronJobExecutionHistory feature gate) and absent
+  # from clusters without it — use the GA split fields so SSA never rejects the object.
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # A hung pg_dump ends at the deadline and fails the Job (BackupJobFailed, and BackupTooOld).
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          # What the database's NetworkPolicy admits (db-network-policy.yaml).
+          labels:
+            app.kubernetes.io/name: svc
+            app.kubernetes.io/instance: svc
+            app.kubernetes.io/managed-by: Helm
+            app.kubernetes.io/version: "1.0.0"
+            helm.sh/chart: app-0.1.0
+            environment: dev
+            app.kubernetes.io/component: backup
+        spec:
+          # These Pods never call the Kubernetes API.
+          automountServiceAccountToken: false
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 999
+            # The backup volume's group, the same in every Pod that mounts it (chart.pgFsGroup).
+            fsGroup: 999
+            fsGroupChangePolicy: OnRootMismatch
+            # RuntimeDefault seccomp is the one restricted-PSS control this pod was
+            # still missing (container caps are already dropped below); without it
+            # the pod is rejected on an enforcing cluster.
+            seccompProfile:
+              type: RuntimeDefault
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/component: postgresql
+                      app.kubernetes.io/instance: svc
+          containers:
+            - name: pg-backup
+              image: postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -euo pipefail
+                  . /pg-lib/pg-client-lib.sh || exit 1
+                  echo "Starting PostgreSQL backup ..."
+                  TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+                  BACKUP_FILE="/backup/svc-${TIMESTAMP}.sql.gz"
+                  # A dump that fails stays a .partial, which the restore check never picks.
+                  pg_dump -h "${DB_HOST}" -U "${DB_USER}" -d "${DB_NAME}" | gzip > "${BACKUP_FILE}.partial"
+                  mv "${BACKUP_FILE}.partial" "${BACKUP_FILE}"
+                  echo "Backup created: ${BACKUP_FILE}"
+                  find /backup \( -name "*.sql.gz" -o -name "*.sql.gz.partial" \) -mtime +30 -delete 2>/dev/null || true
+                  echo "Backup and cleanup completed."
+              env:
+                - name: DB_HOST
+                  value: svc-postgresql
+                - name: DB_PORT
+                  value: "5432"
+                - name: PGPORT
+                  value: "5432"
+                # The credentials are files (the volume below); files/pg-client-lib.sh reads them.
+                - name: DB_USER_FILE
+                  value: /run/secrets/db/username
+                - name: DB_NAME_FILE
+                  value: /run/secrets/db/database
+                - name: DB_PASSWORD_FILE
+                  value: /run/secrets/db/password
+              volumeMounts:
+                - name: backup-volume
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+                - name: db-credentials
+                  mountPath: /run/secrets/db
+                  readOnly: true
+                - name: pg-client-lib
+                  mountPath: /pg-lib
+                  readOnly: true
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 512Mi
+                limits:
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true   # writable paths are /backup and the /tmp emptyDir
+                capabilities:
+                  drop: ["ALL"]
+          volumes:
+            - name: backup-volume
+              persistentVolumeClaim:
+                claimName: svc-pg-backup-pvc
+            - name: tmp
+              emptyDir:
+                medium: Memory
+                sizeLimit: 128Mi
+            - name: db-credentials
+              projected:
+                defaultMode: 0440   # read through the Pod's fsGroup
+                sources:
+                  - secret:
+                      name: svc-db-credentials
+                      items:
+                        - {key: username, path: username}
+                        - {key: database, path: database}
+                  - secret:
+                      name: svc-db-credentials
+                      items:
+                        - {key: password, path: password}
+            - name: pg-client-lib
+              configMap:
+                name: svc-pg-client-lib
+
+---
+# Source: app/templates/pg-backup-verify-cronjob.yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: svc-pg-backup-verify
+  namespace: app-db
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+    app.kubernetes.io/component: backup-verification
+  annotations:
+    checkov.io/skip1: CKV_K8S_11=A CPU request and no CPU limit (ADR-0012)
+spec:
+  schedule: "0 3 * * 0"
+  # Two runs at once would collide on the temporary database's name.
+  concurrencyPolicy: Forbid
+  # revisionHistoryLimit is alpha (CronJobExecutionHistory feature gate) and absent
+  # from clusters without it — use the GA split fields so SSA never rejects the object.
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # A hung restore ends at the deadline and fails the Job, so BackupVerifyFailed fires and
+      # Forbid does not block the next run. The Pod gets SIGTERM: the script stops waiting for the
+      # restore and drops its database within terminationGracePeriodSeconds. Only a SIGKILL before
+      # that drop finishes leaves the database, for a later run's stale cleanup.
+      activeDeadlineSeconds: 3600
+      # One retry, for a passing fault such as a database restart; a wrong dump fails the same way
+      # every time, and six retries would only repeat the failure.
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          # What the database's NetworkPolicy admits (db-network-policy.yaml).
+          labels:
+            app.kubernetes.io/name: svc
+            app.kubernetes.io/instance: svc
+            app.kubernetes.io/managed-by: Helm
+            app.kubernetes.io/version: "1.0.0"
+            helm.sh/chart: app-0.1.0
+            environment: dev
+            app.kubernetes.io/component: backup-verification
+        spec:
+          # These Pods never call the Kubernetes API.
+          automountServiceAccountToken: false
+          restartPolicy: OnFailure
+          terminationGracePeriodSeconds: 120
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 999
+            # The backup volume's group, the same in every Pod that mounts it (chart.pgFsGroup).
+            fsGroup: 999
+            fsGroupChangePolicy: OnRootMismatch
+            # RuntimeDefault seccomp is the one restricted-PSS control this pod was
+            # still missing (container caps are already dropped below); without it
+            # the pod is rejected on an enforcing cluster.
+            seccompProfile:
+              type: RuntimeDefault
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/component: postgresql
+                      app.kubernetes.io/instance: svc
+          containers:
+            - name: pg-backup-verify
+              image: postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+              # The script (files/pg-backup-verify.sh) comes from the ConfigMap, read-only. The snippet
+              # first reads the credentials from their files and exports DB_USER, DB_NAME and PGPASSFILE.
+              command: [/bin/sh, -c, ". /pg-lib/pg-client-lib.sh || exit 1; exec /bin/sh /scripts/pg-backup-verify.sh"]
+              env:
+                - name: VERIFY_STALE_AFTER_SECONDS
+                  value: "86400"
+                - name: VERIFY_TABLES
+                  value: "alembic_version,items"
+                - name: VERIFY_MAX_AGE_HOURS
+                  value: "26"
+                - name: DB_HOST
+                  value: svc-postgresql
+                - name: DB_PORT
+                  value: "5432"
+                - name: PGPORT
+                  value: "5432"
+                # The credentials are files (the volume below); files/pg-client-lib.sh reads them.
+                - name: DB_USER_FILE
+                  value: /run/secrets/db/username
+                - name: DB_NAME_FILE
+                  value: /run/secrets/db/database
+                - name: DB_PASSWORD_FILE
+                  value: /run/secrets/db/password
+              volumeMounts:
+                - name: backup-volume
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+                - name: db-credentials
+                  mountPath: /run/secrets/db
+                  readOnly: true
+                - name: pg-client-lib
+                  mountPath: /pg-lib
+                  readOnly: true
+                - name: verify-script
+                  mountPath: /scripts
+                  readOnly: true
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 512Mi
+                limits:
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true   # writable paths are /backup and the /tmp emptyDir
+                capabilities:
+                  drop: ["ALL"]
+          volumes:
+            - name: backup-volume
+              persistentVolumeClaim:
+                claimName: svc-pg-backup-pvc
+            - name: tmp
+              emptyDir:
+                medium: Memory
+                sizeLimit: 128Mi
+            - name: db-credentials
+              projected:
+                defaultMode: 0440   # read through the Pod's fsGroup
+                sources:
+                  - secret:
+                      name: svc-db-credentials
+                      items:
+                        - {key: username, path: username}
+                        - {key: database, path: database}
+                  - secret:
+                      name: svc-db-credentials
+                      items:
+                        - {key: password, path: password}
+            - name: pg-client-lib
+              configMap:
+                name: svc-pg-client-lib
+            - name: verify-script
+              configMap:
+                name: svc-pg-backup-verify
+                defaultMode: 0555
+
+---
+# Source: app/templates/httproute.yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: svc-root
+  namespace: app
+  labels:
+    app.kubernetes.io/name: svc
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: "1.0.0"
+    helm.sh/chart: app-0.1.0
+    environment: dev
+spec:
+  parentRefs:
+    - name: your-gateway
+      namespace: gateway-system
+  hostnames:
+    - "myservice.your-domain.example"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/api"
+      backendRefs:
+        - name: svc-backend
+          port: 8000
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/"
+      backendRefs:
+        - name: svc-frontend
+          port: 3000
