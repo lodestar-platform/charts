@@ -1,0 +1,12 @@
+# Secrets and local environment
+.env
+.env.*
+!.env*.example
+
+# Pinned tools (make tools)
+/.tools/
+
+# Editors and OS
+.DS_Store
+.idea/
+*.swp

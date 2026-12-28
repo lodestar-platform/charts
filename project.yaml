@@ -1,0 +1,5 @@
+# What the shared CI of lodestar-platform/pipelines reads of this repository.
+name: charts
+profile: production
+chart:
+  ci_tests: true # make ci-chart-tests; a library chart cannot be rendered, so the gate needs it

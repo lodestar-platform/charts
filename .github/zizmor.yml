@@ -1,0 +1,9 @@
+# Every action is pinned to a full commit. The shared workflows of our own `pipelines` repository are named by a
+# release tag instead: those tags cannot be moved or deleted, and the tag is part of the identity that signs a chart.
+# The shared workflow check refuses a tag that is not a final release.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        lodestar-platform/pipelines/*: ref-pin
+        "*": hash-pin

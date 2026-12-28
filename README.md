@@ -1,1 +1,38 @@
 # charts
+
+The Helm charts of the [Lodestar platform](https://github.com/lodestar-platform). Each chart has its own version and is
+released as a signed OCI chart to `ghcr.io/lodestar-platform/charts/<chart>`.
+
+## The charts
+
+| Chart | Kind | What it is for | State |
+|---|---|---|---|
+| [`app-lib`](app-lib/README.md) | library | the standard Kubernetes objects of a service; a project's chart depends on it | the frame only: no templates, nothing released |
+| `tenant` | component | what a cluster admin sets up once for a project in an environment, before the project deploys | not in this repository yet |
+| `secret-store` | component | the connection of a project to its secret store | not in this repository yet |
+
+A **library** chart is not installed by itself. It gives other charts named templates. A **component** chart is
+installed as it is, with your values.
+
+## Documentation
+
+- [Use a chart library](docs/use-a-library.md): how a project takes `app-lib`, in two pull requests.
+- [Compatibility](docs/compatibility.md): what a new version may change.
+- [Release a chart](docs/releases.md): versions, tags and the release.
+
+## Work on the charts
+
+```bash
+make tools
+make check
+```
+
+`make tools` puts the pinned tools into `./.tools`. `make check` lints the workflows, scripts, charts, links and the
+history (for secrets). CI runs the shared checks of
+[`pipelines`](https://github.com/lodestar-platform/pipelines), which do more than `make check`.
+
+A pull request title is a [Conventional Commit](https://www.conventionalcommits.org), for example
+`feat(app-lib): add the service template`.
+
+Report a vulnerability as [SECURITY.md](SECURITY.md) says. Names follow [NAMING.md](NAMING.md). The license is
+[Apache-2.0](LICENSE).
