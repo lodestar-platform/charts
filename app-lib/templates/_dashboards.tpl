@@ -1,7 +1,8 @@
 {{- define "app-lib.dashboards" -}}
 {{/*
    Grafana dashboards (monitoring.dashboards; wiki/operations-runbook.md#grafana-dashboards): every
-   file in dashboards/ in one ConfigMap, labelled for Grafana's dashboard sidecar. Off by default.
+   file in dashboards/ of the library and of the project's chart in one ConfigMap, labelled for Grafana's dashboard
+   sidecar. A project's file replaces the library's of the same name. Off by default.
    Each key is <name>-<file> (app-lib.name: the release, else nameOverride), never the chart's own name: the
    sidecar writes every key into one folder, where bare file names of two services would overwrite each
    other. Two releases of the same name share the keys and still collide
@@ -15,13 +16,20 @@
 {{- $regex := .Values.monitoring.slo.excludeHandlers | toJson | trimPrefix "\"" | trimSuffix "\"" }}
 {{- $data := dict }}
 {{- $size := 0 }}
+{{- $name := include "app-lib.name" . }}
+{{- $texts := dict }}
 {{- range $path, $_ := (index .Subcharts "app-lib").Files.Glob "dashboards/*.json" }}
-{{- $name := include "app-lib.name" $ }}
-{{- $text := include "app-lib.file" (dict "root" $ "path" $path) | replace "@exclude_handlers@" $regex | replace "@name@" $name | replace "@uid@" ($name | trunc 35 | trimSuffix "-") }}
-{{- $_ := set $data (printf "%s-%s" $name (base $path)) $text }}
+{{- $_ := set $texts (base $path) (include "app-lib.file" (dict "root" $ "path" $path)) }}
+{{- end }}
+{{- if not $texts }}{{ fail "app-lib: no file dashboards/*.json in the library" }}{{ end }}
+{{- range $path, $_ := .Files.Glob "dashboards/*.json" }}
+{{- $_ := set $texts (base $path) ($.Files.Get $path) }}
+{{- end }}
+{{- range $file, $raw := $texts }}
+{{- $text := $raw | replace "@exclude_handlers@" $regex | replace "@name@" $name | replace "@uid@" ($name | trunc 35 | trimSuffix "-") }}
+{{- $_ := set $data (printf "%s-%s" $name $file) $text }}
 {{- $size = add $size (len $text) }}
 {{- end }}
-{{- if not $data }}{{ fail "app-lib: no file dashboards/*.json in the library" }}{{ end }}
 {{- if gt $size 1000000 }}
 {{- fail (printf "%s: the dashboards are %d bytes; a ConfigMap holds at most 1 MiB (split them, or trim)" (include "app-lib.fullname" .) $size) }}
 {{- end }}

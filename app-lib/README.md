@@ -53,7 +53,7 @@ A project's `templates/app.yaml` holds one line. It renders every object of the 
 | `app-lib.prometheusrule` | PrometheusRule: alerts and the objectives' recording rules | `monitoring.prometheusRule`, flavour `prometheus-operator` |
 | `app-lib.gmp-rules` | Rules: the backend's own alerts and recording rules | `monitoring.prometheusRule`, flavour `gmp` |
 | `app-lib.gmp-cluster-rules` | ClusterRules: the cluster's alerts; a cluster admin applies it | flavour `gmp` and `monitoring.gmp.clusterRules.enabled` |
-| `app-lib.dashboards` | ConfigMap with the Grafana dashboards (`dashboards/`) | `monitoring.dashboards.enabled` |
+| `app-lib.dashboards` | ConfigMap with the Grafana dashboards: `dashboards/` of the library and of your chart (yours wins by name) | `monitoring.dashboards.enabled` |
 | `app-lib.release-test` | the Jobs and NetworkPolicies of `helm test` | `tests.enabled` |
 
 `app-lib.all` renders all of them. The defaults are in [`values.yaml`](values.yaml). What it has no default for is the
