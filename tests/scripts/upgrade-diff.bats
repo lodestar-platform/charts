@@ -435,3 +435,26 @@ component_diff() {
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"a commit on tenant since tenant-v1.2.0"* ]]
 }
+
+# Helm 3 prints the later objects of a template behind a bare "---", without a "# Source:" line of their own.
+helm3_like() {
+  export HELM="${BATS_TEST_TMPDIR}/helm3-like"
+  cat >"${HELM}" <<'SH'
+#!/usr/bin/env bash
+set -o pipefail
+helm "$@" | awk '/^# Source: / { if ($0 == last) next; last = $0 } { print }'
+SH
+  chmod +x "${HELM}"
+}
+
+@test "Helm 3: the later objects of a template count, though no source line names them" {
+  helm3_like
+  green "tests/reference"
+}
+
+@test "Helm 3: after a release a later object that goes away is red" {
+  release
+  helm3_like
+  change 's/extra-map/other-map/'
+  red "v1 ConfigMap -/extra-map: removed or renamed"
+}

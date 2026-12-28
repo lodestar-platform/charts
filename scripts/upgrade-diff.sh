@@ -58,8 +58,9 @@ render() {
 
 # shape FILE: of each object, what an upgrade must not change, one line each: object, field, value. The label with the
 # chart's version and the suffix of a Job named by its checksum change by design.
+# A "---" without a "# Source:" line behind it, as Helm 3 prints, belongs to the template before it.
 shape() {
-  awk '/^---$/ { on = 0; next } /^# Source: / { on = $3 !~ /\/own\.yaml$/; if (on) print "---" } on' "$1" | yq e -r '
+  awk '/^---$/ { if (on) print; next } /^# Source: / { on = $3 !~ /\/own\.yaml$/; if (on) print "---" } on' "$1" | yq e -r '
     select(.kind != null)
     | ((.apiVersion | split("/") | .[0]) + " " + .kind + " " + (.metadata.namespace // "-") + "/" + .metadata.name) as $id
     | {
