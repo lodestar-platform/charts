@@ -1,0 +1,29 @@
+name: Release charts
+
+# A tag NAME-vX.Y.Z releases the chart in the folder NAME: packaged, pushed to ghcr.io/OWNER/REPO/NAME, signed and
+# verified, after the CI of the commit. The patterns are the tags that the repository's rules protect. The signer is
+# the shared workflow at this final tag, which is what a consumer's check expects.
+on:
+  push:
+    tags:
+      - "app-lib-v[0-9]*"
+      - "tenant-v[0-9]*"
+      - "secret-store-v[0-9]*"
+
+permissions: {}
+
+concurrency:
+  group: release-charts-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  chart:
+    permissions:
+      actions: read # the CI results of the commit
+      contents: read
+      packages: write # the chart, its signature and the statements
+      id-token: write # keyless signing
+      attestations: write # GitHub's record of each statement
+    uses: lodestar-platform/pipelines/.github/workflows/reusable-chart-release.yml@v1.4.0
+    with:
+      charts-folder: .

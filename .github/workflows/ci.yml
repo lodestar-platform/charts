@@ -1,0 +1,40 @@
+name: CI
+run-name: "${{ github.event_name == 'pull_request' && format('PR #{0}: {1}', github.event.pull_request.number, github.event.pull_request.title) || github.event_name == 'schedule' && format('scheduled: {0}', github.workflow) || github.event_name == 'workflow_dispatch' && format('by hand: {0}, {1}', github.workflow, github.actor) || github.ref_type == 'tag' && format('release {0}', github.ref_name) || '' }}"
+
+# The shared CI of lodestar-platform/pipelines for a repository of charts. `CI OK` is the required check.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    permissions:
+      contents: read
+      security-events: write # only the jobs that upload findings to code scanning get it
+    uses: lodestar-platform/pipelines/.github/workflows/reusable-ci.yml@v1.4.0
+    with:
+      charts-folder: .
+      bats-tools: shellcheck shfmt # what scripts/tools.sh installs for the shell tests
+
+  # The shared check is named `ci / CI OK`; the branch rule asks for `CI OK`.
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs: [ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every job
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do [[ "$result" == success ]] || exit 1; done

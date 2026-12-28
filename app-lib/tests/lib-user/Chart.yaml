@@ -1,0 +1,4 @@
+apiVersion: v2
+name: lib-user
+description: A chart that uses the library, for the tests of this repository.
+version: 0.1.0

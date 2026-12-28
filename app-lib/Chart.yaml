@@ -1,0 +1,8 @@
+apiVersion: v2
+name: app-lib
+description: The standard Kubernetes objects of a service on Lodestar, as named templates.
+type: library
+version: 0.0.0
+home: https://github.com/lodestar-platform/charts
+sources:
+  - https://github.com/lodestar-platform/charts
