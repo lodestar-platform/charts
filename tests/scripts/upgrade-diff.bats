@@ -458,3 +458,19 @@ SH
   change 's/extra-map/other-map/'
   red "v1 ConfigMap -/extra-map: removed or renamed"
 }
+
+@test "a reference of plain manifests, without source lines, is a baseline too" {
+  component
+  printf '# A comment.\napiVersion: v1\nkind: Namespace\nmetadata: {name: app}\n---\napiVersion: v1\nkind: Namespace\nmetadata: {name: app-db}\n' \
+    >"${R}/tests/tenant/reference/one.render"
+  printf -- '---\napiVersion: v1\nkind: Namespace\nmetadata: {name: app-db}\n' >>"${R}/tenant/templates/namespace.yaml"
+  commit 'feat(tenant): a second namespace'
+  git -C "${R}" update-ref refs/remotes/origin/main HEAD
+  component_diff
+  [ "${status}" -eq 0 ]
+  sed -i 's/app-db/other-db/' "${R}/tenant/templates/namespace.yaml"
+  component_diff
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"Namespace -/app-db: removed or renamed"* ]]
+  [[ "${output}" != *"Namespace -/app: removed"* ]]
+}
