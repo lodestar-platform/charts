@@ -1,4 +1,28 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>lodestar-platform/pipelines//renovate/default.json5#v1.4.1"]
+  "extends": ["github>lodestar-platform/pipelines//renovate/default.json5#v1.4.1"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The library's image by tag and digest: helm-values finds the tag only, and the digest wins",
+      "managerFilePatterns": ["/^app-lib/values\\.yaml$/"],
+      "matchStrings": [
+        "repository: (?<depName>[a-z0-9][\\w./-]*)\\n\\s+tag: (?<currentValue>[\\w][\\w.-]*)\\n\\s+digest: \"(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The Pod Security version of the namespaces that app-lib and tenant render: one pull request for both",
+      "managerFilePatterns": ["/^app-lib/templates/_namespace-(app|db)\\.tpl$/", "/^tenant/values\\.yaml$/"],
+      "matchStrings": [
+        "pod-security\\.kubernetes\\.io/(?:enforce|audit|warn)-version: (?<currentValue>v\\d+\\.\\d+)",
+        "podSecurityVersion: \"?(?<currentValue>v\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "kubernetes-pod-security",
+      "packageNameTemplate": "kubernetes/kubernetes",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^(?<version>v\\d+\\.\\d+)\\.\\d+$"
+    }
+  ]
 }
