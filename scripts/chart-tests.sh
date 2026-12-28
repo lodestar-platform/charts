@@ -540,6 +540,16 @@ for dir in "${tmp}/fixture-app" "${tmp}/fixture-thin"; do
   refused "${dir}" files/missing.txt
   refused "${dir}" files/empty.txt
 
+  # The project's own dashboards join the library's, and one of the same name replaces it.
+  boards() { "${HELM}" template svc "${dir}" "${host[@]}" --set monitoring.dashboards.enabled=true | yq 'select(.metadata.name == "svc-dashboards") | .data'; }
+  want="$(boards | yq 'keys | length')"
+  mkdir "${dir}/dashboards"
+  echo '{"uid": "@uid@-own"}' >"${dir}/dashboards/own.json"
+  echo '{"uid": "@uid@-mine"}' >"${dir}/dashboards/slo.json"
+  got="$(boards | yq '[(keys | length), .["svc-own.json"], .["svc-slo.json"], (.["svc-service-red.json"] | contains("svc-red"))] | join(" ") | sub("\n"; "")')"
+  [[ "${want}" -gt 1 && "${got}" == "$((want + 1)) {\"uid\": \"svc-own\"} {\"uid\": \"svc-mine\"} true" ]] || fail "${dir##*/}: the project's dashboards: ${want}, then ${got}"
+  rm -r "${dir}/dashboards"
+
   # global: the library's default reaches a project that has no global, and the project's value wins.
   global "${dir}" '{"imagePullSecrets":[]}'
   global "${dir}" '{"imagePullSecrets":["mine"]}' --set 'global.imagePullSecrets[0]=mine'
