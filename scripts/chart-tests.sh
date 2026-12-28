@@ -2,7 +2,8 @@
 # The tests of one chart (make ci-chart-tests CHART=<folder>; without CHART: app-lib).
 #
 # tenant and secret-store are installed as they are: for every row of tests/<chart>/reference/renders.tsv the chart
-# renders the same objects as the source did (scripts/from-source.sh), and each row of refused.tsv is refused.
+# renders the same objects as the source did (scripts/from-source.sh), alone and as the dependency of another chart, and
+# each row of refused.tsv is refused.
 #
 # app-lib is a library. A library renders only inside a chart that uses it, so
 # each test chart is put together in a temporary folder with the library below its charts/: a committed dependency
@@ -122,9 +123,25 @@ CASES
   ((count == 5)) || fail "${count} of 5 changed renders tried"
 }
 
+# below FOLDER FILE...: the render of the chart as the only dependency of another chart, as a project takes it: the
+# values lie below the chart's name, and Helm adds `global` to them.
+below() {
+  local parent="$1" file args=()
+  shift
+  mkdir -p "${parent}/charts"
+  cp -R "${chart_name}" "${parent}/charts/"
+  name="${chart_name}" version="$(yq .version "${chart_name}/Chart.yaml")" yq -n '{"apiVersion": "v2", "name": "parent",
+    "version": "0.0.0", "dependencies": [{"name": strenv(name), "version": strenv(version)}]}' >"${parent}/Chart.yaml"
+  for file; do
+    name="${chart_name}" yq '{strenv(name): .}' "${file}" >"${parent}/${#args[@]}.values"
+    args+=(-f "${parent}/${#args[@]}.values")
+  done
+  "${HELM}" template svc "${parent}" --namespace app --kube-version 1.34.0 "${args[@]}"
+}
+
 # component: the tests of a chart that is installed as it is.
 component() {
-  local dir="${chart_name}" tests="tests/${chart_name}" major rows names name files file reference args objects=0 count=0
+  local dir="${chart_name}" tests="tests/${chart_name}" major rows names name files file reference args paths objects=0 count=0
   local set want from out message found refused=0
   [[ -f "${dir}/Chart.yaml" ]] || fail "no chart ${dir}"
   major="$("${HELM}" version --template '{{.Version}}')"
@@ -146,7 +163,11 @@ component() {
   : >"${tmp}/rendered"
   while IFS=$'\t' read -r name files; do
     args=()
-    for file in ${files}; do args+=(-f "${file}"); done
+    paths=()
+    for file in ${files}; do
+      args+=(-f "${file}")
+      paths+=("${file}")
+    done
     "${HELM}" template svc "${dir}" --namespace app --kube-version 1.34.0 "${args[@]}" >"${tmp}/${name}" ||
       fail "${name}: the chart does not render"
     cat "${tmp}/${name}" >>"${tmp}/rendered"
@@ -155,6 +176,8 @@ component() {
     [[ -s "${reference}" ]] || fail "${name}: ${reference} is missing or empty"
     out="$(differs "${reference}" "${tmp}/${name}")" || fail "${name}: not the source's objects: ${out}"
     [[ "${chart_name}" != tenant || -s "${tmp}/changed" ]] || refuses_marks "${reference}" "${tmp}/${name}"
+    below "${tmp}/below-${name}" "${paths[@]}" >"${tmp}/${name}" || fail "${name}: the chart does not render below another chart"
+    out="$(differs "${reference}" "${tmp}/${name}")" || fail "${name}, below another chart: ${out}"
     count="$(grep -c '^kind:' "${reference}")"
     objects=$((objects + count))
     echo "chart-tests: ${dir}, ${name}: ${count} objects of the source, no difference"

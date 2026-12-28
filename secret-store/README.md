@@ -5,7 +5,7 @@ The connection of a namespace to its secret store, for the
 store files of [`fullstack_template`](https://github.com/lodestar-platform/fullstack_template)
 (`deploy/external-secrets` at `v7.0.0`) and renders the same.
 
-**It is not released.**
+Each release is a signed package, `oci://ghcr.io/lodestar-platform/charts/secret-store` ([Release a chart](../docs/releases.md)).
 
 ## Kinds
 
@@ -14,10 +14,12 @@ store files of [`fullstack_template`](https://github.com/lodestar-platform/fulls
 | `kind` | Renders | Set | Needs beside it |
 |---|---|---|---|
 | `secret-manager` | ServiceAccount `external-secrets`, SecretStore `secret-manager` | nothing | Workload Identity on GKE, with Secret Accessor for that ServiceAccount |
-| `openbao` | ServiceAccount `external-secrets`, SecretStore `openbao` | `openbao.role` | the KV v2 engine `apps`, a role and policy of that name, the ConfigMap `openbao-ca` with `ca.crt` |
-| `infisical` | SecretStore `infisical` | `infisical.hostAPI`, `infisical.projectSlug`, `infisical.environmentSlug` | the Secret `infisical-universal-auth` with `clientId` and `clientSecret`, created by hand, never in git |
+| `openbao` | ServiceAccount `external-secrets`, SecretStore `openbao` | `openbao.role`, and `openbao.server` for another address | the KV v2 engine `apps`, a role and policy of that name, the ConfigMap `openbao-ca` with `ca.crt` |
+| `infisical` | SecretStore `infisical` | `infisical.hostAPI`, `infisical.projectSlug`, `infisical.environmentSlug`, and `infisical.secretsPath` for another folder | the Secret `infisical-universal-auth` with `clientId` and `clientSecret`, created by hand, never in git |
 
-The server of OpenBao (`https://openbao-active.openbao.svc:8200`) is fixed.
+`openbao.server` is `https://openbao-active.openbao.svc:8200` by default. `openbao.ca.enabled: false` leaves the CA out: for a
+server whose certificate is trusted already, or for `http` on a test cluster. `openbao.path`, `mountPath` and `audience`
+name another engine, auth mount and audience.
 
 ## Use
 

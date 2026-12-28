@@ -4,7 +4,7 @@ What a cluster admin sets up once for a project in an environment, before the pr
 bootstrap of [`fullstack_template`](https://github.com/lodestar-platform/fullstack_template) (`infra/k8s/bootstrap`
 at `v7.0.0`), moved here with one difference: its Namespaces are kept (below).
 
-**It is not released.**
+Each release is a signed package, `oci://ghcr.io/lodestar-platform/charts/tenant` ([Release a chart](../docs/releases.md)).
 
 ## What it renders
 

@@ -23,5 +23,5 @@ spec:
       secretsScope:
         projectSlug: {{ .Values.infisical.projectSlug | quote }}
         environmentSlug: {{ .Values.infisical.environmentSlug | quote }}
-        secretsPath: /
+        secretsPath: {{ .Values.infisical.secretsPath | quote }}
 {{- end }}

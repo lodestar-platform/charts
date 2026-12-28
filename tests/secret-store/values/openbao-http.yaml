@@ -1,0 +1,4 @@
+openbao:
+  server: http://openbao.openbao.svc:8200
+  ca:
+    enabled: false

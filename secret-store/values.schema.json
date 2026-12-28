@@ -4,6 +4,10 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "global": {
+      "type": "object",
+      "description": "What Helm hands to every chart that another chart depends on. Not read here."
+    },
     "kind": {
       "type": "string"
     },
@@ -11,11 +15,57 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "server": {
+          "type": "string",
+          "pattern": "^https?://[^/]"
+        },
+        "ca": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "configMap",
+            "key"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "configMap": {
+              "type": "string",
+              "minLength": 1
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mountPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audience": {
+          "type": "string",
+          "minLength": 1
+        },
         "role": {
           "type": "string",
           "minLength": 1
         }
-      }
+      },
+      "required": [
+        "server",
+        "ca",
+        "path",
+        "mountPath",
+        "audience",
+        "role"
+      ]
     },
     "infisical": {
       "type": "object",
@@ -32,6 +82,10 @@
         "environmentSlug": {
           "type": "string",
           "minLength": 1
+        },
+        "secretsPath": {
+          "type": "string",
+          "pattern": "^/"
         }
       }
     }

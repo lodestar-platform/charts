@@ -1,8 +1,7 @@
 {{- if eq (toString .Values.kind) "openbao" }}
 # OpenBao instead of Secret Manager (wiki/security.md, OpenBao): the KV v2 engine `apps`, and per namespace a
 # Kubernetes-auth role and policy app-<service>-<env> (database namespace: app-<service>-<env>-db), bound to
-# that namespace only. Set the role below to your namespace's.
-# tests/k8s/test_external_secrets.py runs this file on kind, over http and without the CA.
+# that namespace only. Set openbao.role to your namespace's.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -18,19 +17,21 @@ metadata:
 spec:
   provider:
     vault:
-      server: https://openbao-active.openbao.svc:8200
-      path: apps
+      server: {{ .Values.openbao.server | quote }}
+      path: {{ .Values.openbao.path | quote }}
       version: v2
+      {{- if .Values.openbao.ca.enabled }}
       # The CA that signed OpenBao's certificate, in a ConfigMap of the same namespace.
       caProvider:
         type: ConfigMap
-        name: openbao-ca
-        key: ca.crt
+        name: {{ .Values.openbao.ca.configMap | quote }}
+        key: {{ .Values.openbao.ca.key | quote }}
+      {{- end }}
       auth:
         kubernetes:
-          mountPath: kubernetes
+          mountPath: {{ .Values.openbao.mountPath | quote }}
           role: {{ .Values.openbao.role | quote }}
           serviceAccountRef:
             name: external-secrets
-            audiences: [openbao]
+            audiences: [{{ .Values.openbao.audience | quote }}]
 {{- end }}

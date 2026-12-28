@@ -4,6 +4,10 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "global": {
+      "type": "object",
+      "description": "What Helm hands to every chart that another chart depends on. Not read here."
+    },
     "release": {
       "type": "string"
     },

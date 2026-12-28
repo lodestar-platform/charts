@@ -22,4 +22,4 @@ spec:
       secretsScope:
         projectSlug: svc-project
         environmentSlug: qa
-        secretsPath: /
+        secretsPath: /svc

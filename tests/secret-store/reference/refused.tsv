@@ -2,5 +2,8 @@
 unknown-kind	kind=vault	set kind to secret-manager, openbao or infisical	chart
 empty-kind	kind=	set kind to secret-manager, openbao or infisical	chart
 missing-kind	kind=null	set kind to secret-manager, openbao or infisical	chart
-unknown-key	openbao.server=x	additional propert	chart
+unknown-key	openbao.servr=x	additional propert	chart
 empty-role	openbao.role=	role	chart
+server-without-scheme	openbao.server=bao.example.test	server	chart
+ca-without-switch	openbao.ca.enabled=null	enabled	chart
+secrets-path	infisical.secretsPath=svc	secretsPath	chart
