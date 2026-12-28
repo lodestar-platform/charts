@@ -9,6 +9,15 @@ version of the library. They hold for `tenant` and `secret-store` too.
 | a new optional value; without it nothing changes | **minor** |
 | the text changes and the meaning does not | **patch** |
 
+`app-lib/values.full.schema.json` is the schema of the merged values. A project's CI checks its values against it, so a
+change of the file can turn a project red, even when the render does not change:
+
+| Change in the full schema | Version |
+|---|---|
+| a key becomes required, is removed, or takes less than before (a type, a pattern, an enum, a range) | **major** |
+| a new optional key, or a key takes more than before | **minor** |
+| a description | **patch** |
+
 A changed name, selector or label is major because Kubernetes cannot change some of these on a live object, or the old
 object stays behind without an owner.
 
