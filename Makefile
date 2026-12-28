@@ -28,12 +28,14 @@ scripts-test: ## The shell tests (tests/scripts)
 
 charts-check: ## helm lint and the chart tests of each chart
 	@helm lint app-lib
-	@$(MAKE) --no-print-directory ci-chart-tests CHART=app-lib
+	@helm lint tenant -f tenant/ci/identity.yaml
+	@helm lint secret-store -f secret-store/ci/identity.yaml
+	@for chart in app-lib tenant secret-store; do $(MAKE) --no-print-directory ci-chart-tests CHART=$$chart || exit 1; done
 
 # The chart gate of CI calls this once for each chart, CHART naming its folder, with its own helm and helm-unittest.
 ci-chart-tests: ## The tests of one chart (CHART=app-lib)
 	@test -n "$(CHART)" || { echo 'ci-chart-tests: set CHART=<folder>' >&2; exit 2; }
-	@[[ "$(CHART)" != app-lib ]] || scripts/chart-tests.sh
+	@CHART="$(CHART)" scripts/chart-tests.sh
 
 docs-links: ## Check the relative links and anchors of the Markdown files, offline
 	@lychee --offline --no-progress --include-fragments --exclude-path '\.tools' --root-dir "$(CURDIR)" '**/*.md'

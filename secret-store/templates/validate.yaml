@@ -1,0 +1,4 @@
+{{- /* The kind chooses the store. Nothing is rendered here: an unknown or missing kind fails. */}}
+{{- if not (has (toString .Values.kind) (list "secret-manager" "openbao" "infisical")) }}
+{{- fail "set kind to secret-manager, openbao or infisical" }}
+{{- end }}

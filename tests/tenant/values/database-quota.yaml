@@ -1,0 +1,3 @@
+dbQuota:
+  hard:
+    pods: "2"

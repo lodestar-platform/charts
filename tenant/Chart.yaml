@@ -1,0 +1,8 @@
+apiVersion: v2
+name: tenant
+description: Namespaces, quota, LimitRange, network policy and the deployer's RBAC for one environment of one release.
+type: application
+version: 0.0.0
+home: https://github.com/lodestar-platform/charts
+sources:
+  - https://github.com/lodestar-platform/charts

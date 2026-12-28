@@ -1,0 +1,3 @@
+rendered	app/templates/gmp-cluster-rules.yaml	app-lib renders it (app-lib.gmp-cluster-rules): an object of the app chart that the source's script prints beside the bootstrap
+rendered	app/templates/rbac.yaml	app-lib renders it (app-lib.rbac): the same
+rendered	app/templates/serviceaccount.yaml	app-lib renders it (app-lib.serviceaccount): the same

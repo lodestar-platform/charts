@@ -2,4 +2,5 @@
 name: charts
 profile: production
 chart:
+  crd_sources: true # secret-store/ci/crds: the schema of SecretStore, against its pinned source
   ci_tests: true # make ci-chart-tests; a library chart cannot be rendered, so the gate needs it

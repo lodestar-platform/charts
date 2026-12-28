@@ -1,0 +1,4 @@
+file	external-secrets-values.yaml
+store	secretstore-infisical.yaml
+store	secretstore-openbao.yaml
+store	secretstore-secret-manager.yaml

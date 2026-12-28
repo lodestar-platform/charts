@@ -9,6 +9,8 @@
   "always-update": true,
   "force-tag-creation": true,
   "packages": {
-    "app-lib": { "release-type": "helm", "component": "app-lib", "initial-version": "0.1.0" }
+    "app-lib": { "release-type": "helm", "component": "app-lib", "initial-version": "0.1.0" },
+    "tenant": { "release-type": "helm", "component": "tenant", "initial-version": "0.1.0" },
+    "secret-store": { "release-type": "helm", "component": "secret-store", "initial-version": "0.1.0" }
   }
 }

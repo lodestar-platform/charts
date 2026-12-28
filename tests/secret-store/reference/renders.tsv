@@ -1,0 +1,6 @@
+# Each row is one render: its name, then the values files, in order, from the root of the repository.
+secret-manager	secret-store/ci/identity.yaml secret-store/ci/secret-manager-values.yaml
+openbao	secret-store/ci/identity.yaml secret-store/ci/openbao-values.yaml
+infisical	secret-store/ci/identity.yaml secret-store/ci/infisical-values.yaml
+openbao-role	secret-store/ci/identity.yaml secret-store/ci/openbao-values.yaml tests/secret-store/values/openbao-role.yaml
+infisical-own	secret-store/ci/identity.yaml secret-store/ci/infisical-values.yaml tests/secret-store/values/infisical-own.yaml

@@ -1,0 +1,11 @@
+# What the chart refuses: name, the --set on top of ci/identity.yaml, the words of the refusal, and whose it is (source:
+# the source refuses it too; chart: this chart's schema alone).
+production	environment=production	the environment production is now called prod: use prod	source
+deployer-kind	deployer.kind=Nobody	deployer.kind must be User, Group or ServiceAccount	source
+deployer-namespace	deployer.kind=ServiceAccount	deployer.namespace is required for a ServiceAccount	source
+deployer-name	deployer.name=	deployer.name is required	source
+drift-kind	drift.name=d,drift.kind=Group	drift.kind must be User or ServiceAccount	source
+drift-namespace	drift.name=d,drift.kind=ServiceAccount	drift.namespace is required for a ServiceAccount	source
+unknown-key	deployr.name=x	additional propert	chart
+unknown-nested-key	deployer.nmae=x	additional propert	chart
+wrong-type	defaultDeny=no	defaultDeny	chart

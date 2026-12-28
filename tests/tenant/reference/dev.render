@@ -1,0 +1,268 @@
+---
+# Source: k8s-bootstrap/templates/namespaces.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: svc-dev
+  labels:
+    app.kubernetes.io/part-of: svc
+    app.kubernetes.io/component: bootstrap
+    environment: dev
+    tier: app-ns
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.34
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.34
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.34
+
+---
+# Source: k8s-bootstrap/templates/namespaces.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: svc-dev-db
+  labels:
+    app.kubernetes.io/part-of: svc
+    app.kubernetes.io/component: bootstrap
+    environment: dev
+    tier: db
+    component: database
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.34
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.34
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.34
+
+---
+# Source: k8s-bootstrap/templates/network-policy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: svc-dev
+  labels:
+    app.kubernetes.io/part-of: svc
+    app.kubernetes.io/component: bootstrap
+    environment: dev
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+
+---
+# Source: k8s-bootstrap/templates/network-policy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: svc-dev-db
+  labels:
+    app.kubernetes.io/part-of: svc
+    app.kubernetes.io/component: bootstrap
+    environment: dev
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+
+---
+# Source: k8s-bootstrap/templates/quota.yaml
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: bootstrap-quota
+  namespace: svc-dev
+  labels:
+    app.kubernetes.io/part-of: svc
+    app.kubernetes.io/component: bootstrap
+    environment: dev
+spec:
+  hard:
+    configmaps: "10"
+    limits.memory: 27Gi
+    persistentvolumeclaims: "5"
+    pods: "30"
+    requests.cpu: "6"
+    requests.memory: 27Gi
+    secrets: "15"
+    services: "10"
+
+---
+# Source: k8s-bootstrap/templates/quota.yaml
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: bootstrap-limits
+  namespace: svc-dev
+  labels:
+    app.kubernetes.io/part-of: svc
+    app.kubernetes.io/component: bootstrap
+    environment: dev
+spec:
+  limits:
+    - type: Container
+      default:
+        memory: 512Mi
+      defaultRequest:
+        cpu: 100m
+        memory: 128Mi
+      max:
+        memory: 2Gi
+      min:
+        cpu: 50m
+        memory: 64Mi
+    - type: Pod
+      max:
+        memory: 4Gi
+
+---
+# Source: k8s-bootstrap/templates/deployer-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: bootstrap-deployer
+  namespace: svc-dev
+  labels:
+    app.kubernetes.io/part-of: svc
+    app.kubernetes.io/component: bootstrap
+    environment: dev
+rules:
+  # The chart's kinds in the app namespace. Secrets also hold Helm's release records.
+  - apiGroups: [""]
+    resources: [configmaps, secrets, services, serviceaccounts]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies, ingresses]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [httproutes]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  - apiGroups: [networking.gke.io]
+    resources: [healthcheckpolicies, gcpbackendpolicies]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  - apiGroups: [monitoring.coreos.com]
+    resources: [servicemonitors, prometheusrules]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  # monitoring.flavour gmp (Google Managed Prometheus): the namespaced kinds. ClusterRules is
+  # cluster-scoped and comes from this bootstrap (gmpClusterRules), never the deploy.
+  - apiGroups: [monitoring.googleapis.com]
+    resources: [podmonitorings, rules]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  # secrets.externalSecret.enabled: the ExternalSecret that syncs the app Secret (External Secrets
+  # Operator; the operator itself and its stores are the platform's: never secretstores or
+  # clustersecretstores, so the deployer cannot choose what a store may read).
+  - apiGroups: [external-secrets.io]
+    resources: [externalsecrets]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  # The deploy's checks, one line each:
+  # helm --wait reads a Deployment's Pods; deploy-verify.sh lists them.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: ["get","list","watch"]
+  # helm --wait reads a Deployment's ReplicaSets.
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: ["get","list","watch"]
+  # migration-job-lib.sh prints a failed migration's logs.
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  # migration-job-lib.sh prints a failed migration Job's events and its Pods' (read-only).
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [list]
+  # The smoke test and deploy-verify.sh's health checks reach the Pods over a port-forward.
+  - apiGroups: [""]
+    resources: [pods/portforward]
+    verbs: [create]
+
+---
+# Source: k8s-bootstrap/templates/deployer-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: bootstrap-deployer
+  namespace: svc-dev-db
+  labels:
+    app.kubernetes.io/part-of: svc
+    app.kubernetes.io/component: bootstrap
+    environment: dev
+rules:
+  # The chart's kinds in the database namespace (the ConfigMap holds the restore check's script).
+  - apiGroups: [""]
+    resources: [configmaps, secrets, services, persistentvolumeclaims]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  - apiGroups: [batch]
+    resources: [cronjobs]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  # secrets.externalSecret.enabled: the ExternalSecret that syncs the database's password (its store
+  # is the platform's, as in the app namespace).
+  - apiGroups: [external-secrets.io]
+    resources: [externalsecrets]
+    verbs: ["get","list","watch","create","update","patch","delete"]
+  # helm --wait reads the StatefulSet's Pods.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: ["get","list","watch"]
+
+---
+# Source: k8s-bootstrap/templates/deployer-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: bootstrap-deployer
+  namespace: svc-dev
+  labels:
+    app.kubernetes.io/part-of: svc
+    app.kubernetes.io/component: bootstrap
+    environment: dev
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: bootstrap-deployer
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: "your-deployer-dev"
+
+---
+# Source: k8s-bootstrap/templates/deployer-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: bootstrap-deployer
+  namespace: svc-dev-db
+  labels:
+    app.kubernetes.io/part-of: svc
+    app.kubernetes.io/component: bootstrap
+    environment: dev
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: bootstrap-deployer
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: "your-deployer-dev"
