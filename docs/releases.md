@@ -10,10 +10,33 @@ Each chart is released by itself. `app-lib` version `1.2.3` has the tag `app-lib
 4. The run on that merge makes the tag and a draft GitHub release.
 5. The tag starts "Release charts": it waits for the CI of the commit, then packages, pushes, signs and verifies the
    chart. Look at that run: a red run means there is no chart of this version.
-6. Publish the draft release.
+6. [Check the release](#before-you-publish-the-draft), then publish the draft release.
 
 For a chosen version, for example a release candidate, end a commit message that changes the chart with
 `Release-As: 1.0.0-rc.1`.
+
+## Before you publish the draft
+
+1. The "Release charts" run of the tag is green. It verifies the chart's signature itself.
+2. The package can be pulled without a login. Run this in any directory, with your chart and version:
+
+   ```bash
+   chart=app-lib
+   version=1.2.3
+   empty="$(mktemp -d)"
+   HELM_REGISTRY_CONFIG="${empty}/helm.json" DOCKER_CONFIG="${empty}" \
+     helm pull "oci://ghcr.io/lodestar-platform/charts/${chart}" --version "${version}" --destination "${empty}"
+   ```
+
+   It must end without an error. If it fails, do not publish the draft.
+
+## When the release run is red
+
+1. Do not publish the draft release. There is no chart of this version to use.
+2. Never move, delete or re-create the tag.
+3. Fix the cause in a pull request. Release the next version, as above.
+4. Only a commit that changes a file in the chart's folder raises the chart. If your fix is elsewhere, the pull request
+   also needs a commit that changes the chart's folder.
 
 ## A new chart
 

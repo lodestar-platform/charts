@@ -6,8 +6,8 @@ reaches every project by a new version.
 Each release is a signed package, `oci://ghcr.io/lodestar-platform/charts/app-lib` ([Release a chart](../docs/releases.md)). It renders the objects below.
 
 A library chart is never installed by itself. A project's chart depends on it, by version:
-[Use a chart library](../docs/use-a-library.md). What a new version may change:
-[Compatibility](../docs/compatibility.md).
+[Use a chart library](../docs/use-a-library.md). From version 1.0.0 on, these rules say what a new
+version may change: [Compatibility](../docs/compatibility.md).
 
 ## `app-lib.all`
 

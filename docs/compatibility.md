@@ -27,6 +27,7 @@ The tests of each chart compare each pull request with the chart's last release,
 reference renders of its base commit (`scripts/upgrade-diff.sh`). A change of the first row is refused unless `Chart.yaml` and
 `.release-please-manifest.json` hold a new major version, or the change is marked as breaking: see
 [CONTRIBUTING](../CONTRIBUTING.md).
+What to do when it is red: [A red upgrade diff](upgrade-diff.md).
 
 The Namespaces of `tenant` are never deleted by an uninstall or an upgrade: see
 [tenant](../tenant/README.md#the-namespaces-are-kept).
