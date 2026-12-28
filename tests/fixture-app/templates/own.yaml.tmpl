@@ -1,0 +1,14 @@
+{{- /* A project's own template. It calls init itself, because Helm decides the order of the templates. */ -}}
+{{- include "app-lib.init" . }}
+{{- include "app-lib.init" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-own
+  namespace: {{ .Release.Namespace }}
+data:
+  probe: {{ toJson .Values.probe | quote }}
+  global: {{ toJson .Values.global | quote }}
+  {{- with .Values.probeFile }}
+  file: {{ include "app-lib.file" (dict "root" $ "path" .) | quote }}
+  {{- end }}

@@ -1,0 +1,9 @@
+# No frontend, an external database with its namespace, no scrape annotations and request timeouts.
+frontend: {kind: none}
+namespaces: {create: true, dbSuffix: data}
+postgresql: {enabled: false}
+externalDatabase: {enabled: true, egressCIDR: 10.0.0.0/16}
+monitoring: {scrapeAnnotations: false}
+edge:
+  gateway:
+    timeouts: {request: 120s, backendRequest: 100s}

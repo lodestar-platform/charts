@@ -1,0 +1,21 @@
+# A render test: it runs on both test charts. Rows that differ between Helm 3 and 4 are in scripts/chart-tests.sh.
+suite: app-lib.init
+templates:
+  - own.yaml
+release:
+  name: t
+  namespace: t
+tests:
+  - it: merges the library's defaults under the project's values
+    asserts:
+      - matchRegex: {path: data.probe, pattern: '"plain":"library"'}
+      - matchRegex: {path: data.probe, pattern: '"set":"project"'}
+      - matchRegex: {path: data.probe, pattern: '"map":\{"below":1,"changed":2,"kept":1\}'}
+  - it: replaces a list as a whole
+    asserts:
+      - matchRegex: {path: data.probe, pattern: '"list":\["c"\]'}
+  - it: keeps false, zero and an empty text
+    asserts:
+      - matchRegex: {path: data.probe, pattern: '"flag":false'}
+      - matchRegex: {path: data.probe, pattern: '"zero":0'}
+      - matchRegex: {path: data.probe, pattern: '"text":""'}

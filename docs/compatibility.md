@@ -14,4 +14,9 @@ object stays behind without an owner.
 
 Before `1.0.0`, a breaking change raises the minor version. Read the changelog before every update.
 
+The tests of `app-lib` compare each pull request with the last release, and before the first one with the reference
+renders of its base commit (`scripts/upgrade-diff.sh`). A change of the first row is refused unless `Chart.yaml` and
+`.release-please-manifest.json` hold a new major version, or the change is marked as breaking: see
+[CONTRIBUTING](../CONTRIBUTING.md).
+
 Both Helm 3 and Helm 4 must render the same.

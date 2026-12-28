@@ -1,0 +1,63 @@
+# Development cluster. Images pulled from the private registry.
+environment: dev
+
+# Always re-pull in-cluster (images carry immutable per-commit tags in CI); only
+# `local` keeps IfNotPresent so the node-daemon image resolves off a bare tag.
+imagePullPolicy: Always
+
+images:
+  backend: {repository: your-service-name-backend, tag: dev, registry: registry.your-domain.example}
+  frontend: {repository: your-service-name-frontend, tag: dev, registry: registry.your-domain.example}
+  frontend-astro: {repository: your-service-name-frontend-astro, tag: dev, registry: registry.your-domain.example}
+  waf: {repository: your-service-name-waf, tag: dev, registry: registry.your-domain.example}
+
+# Kustomize dev overlay ran a single replica; mirror that here and drop the HPA
+# min to 1 so it can't scale back up (replica drift seen in an end-to-end run). qa/prod stay at 2.
+replicas:
+  backend: 1
+  frontend: 1
+
+hpa:
+  backend: {minReplicas: 1}
+  frontend: {minReplicas: 1}
+
+# Dev runs ONE replica (HPA minReplicas:1). A PDB of minAvailable:1 would block
+# EVERY voluntary disruption — a node drain could never evict the sole pod. 0
+# lets the drain proceed while the HPA reschedules (C-L10).
+pdb:
+  backend: {minAvailable: 0}
+  frontend: {minAvailable: 0}
+
+config:
+  ENV: development
+  DEBUG: "true"
+  LOG_LEVEL: DEBUG
+  # Same-origin, versioned: the browser calls /api/v1 and the Next.js server
+  # proxies it to BACKEND_URL (set in the ConfigMap). Relative => one bundle
+  # for every environment; no build-time API URL to inject per env.
+  NEXT_PUBLIC_API_URL: "/api/v1"
+
+edge:
+  hosts:
+    root: your-service-name-dev.your-domain.example
+  ingress:
+    tlsSecretName: your-service-name-dev-tls
+
+postgresql:
+  enabled: true
+  # The data volume is on GKE's balanced persistent disk (SSD) for the database's latency; the
+  # backup volume keeps the chart's default class. The chart default stays cloud-neutral.
+  storage:
+    className: standard-rwo
+
+# The app Secret, and with the in-cluster PostgreSQL the database's password, from the External
+# Secrets Operator: a SecretStore of this name in each of the environment's namespaces, which reads
+# only this environment's secrets (wiki/gke-cluster-setup.md, External Secrets). The store name is a
+# placeholder the deploy refuses (guards.rejectPlaceholders): set the store you created. Moving to
+# another store (OpenBao, Infisical: wiki/security.md) changes these values only.
+secrets:
+  externalSecret:
+    enabled: true
+    secretStoreRef: {name: your-secret-store, kind: SecretStore}
+    remoteKeyTemplate: "your-service-name-dev-{key}"   # Secret Manager: <service>-<env>-<key>
+    remoteProperty: ""

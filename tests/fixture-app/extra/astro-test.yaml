@@ -1,0 +1,6 @@
+# The static frontend, the helm test with its collector Job (the scrape peers select this namespace) and a
+# migration that a test slows down.
+frontend: {kind: astro}
+cspReporting: {enabled: true}
+tests: {enabled: true, migration: {delaySeconds: 5, fail: true}}
+networkPolicy: {monitoringNamespaceSelector: {kubernetes.io/metadata.name: app}}

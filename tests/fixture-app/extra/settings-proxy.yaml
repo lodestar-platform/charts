@@ -1,0 +1,12 @@
+# The plain settings of the Cloud SQL Auth Proxy and of the GKE policies at other values.
+postgresql: {enabled: false}
+externalDatabase: {enabled: true}
+cloudSqlProxy:
+  enabled: true
+  egressCIDRs: [199.36.153.8/30]
+  image: {repository: registry.your-domain.example/cloud-sql-proxy, tag: 9.9.9, digest: ""}
+  runAsUser: 1234
+  healthPort: 9091
+  metadataEgress: [{cidr: 169.254.169.254/32, ports: [8080]}]
+  resources: {requests: {cpu: 80m, memory: 192Mi}, limits: {cpu: 300m}}
+edge: {gateway: {gke: {enabled: true, timeoutSec: 90, logging: {sampleRate: 500000}}}}

@@ -1,0 +1,7 @@
+# A managed database behind the Cloud SQL Auth Proxy, the GKE policies, the WAF and fixed replicas.
+postgresql: {enabled: false}
+externalDatabase: {enabled: true}
+cloudSqlProxy: {enabled: true, privateIp: true, autoIamAuthn: true, egressCIDRs: [199.36.153.8/30]}
+edge: {gateway: {gke: {enabled: true, securityPolicy: my-policy}}}
+waf: {enabled: true, extraDirectives: [SecRuleRemoveById 920420]}
+hpa: {backend: {enabled: false}, frontend: {enabled: false}}

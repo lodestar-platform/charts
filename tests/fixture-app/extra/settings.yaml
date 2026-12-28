@@ -1,0 +1,43 @@
+# What no other row sets: alert rules without objectives, the ExternalSecret's property and interval, a WAF in front
+# of an upstream of its own, and other sizes, times and ports.
+monitoring:
+  prometheusRule: true
+  slo: {enabled: false}
+  alerts: {certificateExpiry: {enabled: true, warningDays: 30, criticalDays: 10}}
+  dashboards: {enabled: true, label: dashboards, labelValue: "yes"}
+secrets:
+  externalSecret:
+    enabled: true
+    refreshInterval: 15m
+    remoteProperty: value
+    keys: {DB_USER: database-user, DB_PASSWORD: database-password, STATS_PASS: stats-password}
+waf:
+  enabled: true
+  owaspCrs: false
+  service: {port: 8081}
+  health: {port: 8091, path: /ready}
+  upstream: {host: auth-proxy, port: 4180}
+  upstreamPeers: [{podSelector: {matchLabels: {app: auth-proxy}}}]
+  timeouts: {requestHeadersSeconds: 20, requestSeconds: 60}
+  allowedMethods: [GET, HEAD, POST]
+  upstreamIdleTimeoutSeconds: 45
+  concurrency: 1
+  resources: {requests: {cpu: 200m, memory: 256Mi}, limits: {cpu: "1"}}
+hpa:
+  backend: {minReplicas: 3, maxReplicas: 9, targetCPU: 60, targetMemory: 75}
+  frontend: {minReplicas: 3, maxReplicas: 8, targetCPU: 55, targetMemory: 65}
+rollout: {maxSurge: 50%, minReadySeconds: 20, progressDeadlineSeconds: 900}
+shutdown: {preStopSeconds: 7, frontendDrainSeconds: 25, marginSeconds: 12}
+resources:
+  waitForDb: {requests: {cpu: 60m, memory: 160Mi}, limits: {cpu: 500m}}
+  tests: {requests: {cpu: 70m, memory: 192Mi}, limits: {cpu: 600m}}
+tests: {enabled: true}
+observability: {tracing: {enabled: true, endpoint: "http://collector:4318", sampleRatio: 0.25}}
+networkPolicy:
+  dns: {namespaceSelector: {kubernetes.io/metadata.name: dns}, podSelector: {k8s-app: coredns}}
+config:
+  LOG_REQUESTS: "false"
+  MAX_REQUEST_BODY_BYTES: "2097152"
+  RATE_LIMIT_DEFAULT: 50/minute
+  TRUSTED_PROXY_CIDRS: 10.50.0.0/16
+  TRUST_CF_CONNECTING_IP: "true"

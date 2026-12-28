@@ -1,0 +1,6 @@
+# The namespaces and the RBAC in the release, an api host and the WAF: no values file of the template has them.
+namespaces: {create: true}
+rbac: {create: true}
+waf: {enabled: true}
+edge:
+  hosts: {api: svc-api.example.org}

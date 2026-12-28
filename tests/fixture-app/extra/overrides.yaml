@@ -1,0 +1,15 @@
+# Every override of a name, and every setting of an Ingress.
+nameOverride: acme
+fullnameOverride: acme-api
+serviceAccount: {name: acme-sa, automountServiceAccountToken: true}
+rbac: {create: true}
+config: {BACKEND_PORT: "9000", FRONTEND_PORT: "4000", METRICS_PORT: "9200", DB_PORT: "6432"}
+edge:
+  mode: ingress
+  hosts: {api: svc-api.example.org}
+  routes:
+    - {path: /api, match: PathPrefix, service: backend}
+    - {path: /healthz, match: Exact, service: backend}
+    - {path: /, match: PathPrefix, service: frontend}
+  namespaceSelector: {kubernetes.io/metadata.name: ingress-controller}
+  ingress: {className: my-class, annotations: {example.com/a: "b"}, tlsSecretName: my-tls}

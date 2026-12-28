@@ -1,0 +1,338 @@
+#!/usr/bin/env bash
+# The tests of app-lib (make ci-chart-tests CHART=app-lib). A library renders only inside a chart that uses it, so
+# each test chart is put together in a temporary folder with the library below its charts/: a committed dependency
+# would have to be a signed package from a registry.
+# The templates of the test charts are stored as *.tmpl: without their Chart.yaml the security scans would read them
+# as manifests and report them as not scanned.
+#
+# fixture-app has one template file for each object, under the source's file names; fixture-thin has the one
+# app.yaml that a project has. For every row of tests/reference/renders.tsv, fixture-thin renders the same as
+# fixture-app, and fixture-app renders the same objects as the source did (scripts/from-source.sh).
+#
+# Env: HELM (default helm): run once with Helm 3 and once with Helm 4. helm-unittest comes from HELM_PLUGINS.
+#      RENDER_COMPARE: the comparison of two renders, as shell words (app-lib/README.md, Test).
+#      promtool, yq and kubeconform come from PATH; K8S_OPENAPI_DIR: see below.
+# The arguments of fail and the expected values are JSON, hence the single quotes.
+set -Eeuo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+HELM="${HELM:-helm}"
+# The template files of the source that are named templates of the library now.
+moved=(validate-values namespace-app namespace-db rbac serviceaccount configmap
+  secret externalsecret services backend-deployment frontend-deployment migration-job
+  waf-proxy hpa pdb network-policy httproute ingress gke-policies tests/release-test
+  db-secret database-external postgresql-statefulset db-network-policy pg-client-lib-configmap pg-backup-cronjob pg-backup-verify-configmap pg-backup-verify-cronjob
+  servicemonitor podmonitoring prometheusrule gmp-rules gmp-cluster-rules dashboards)
+tmp="$(mktemp -d)"
+trap 'rm -rf "${tmp}"' EXIT
+
+fail() {
+  echo "chart-tests: $*" >&2
+  exit 1
+}
+[[ -n "${RENDER_COMPARE:-}" ]] ||
+  fail "set RENDER_COMPARE='python3 -I <path>/scripts/render_compare.py', from a checkout of https://github.com/lodestar-platform/pipelines at v1.4.0 or later (it needs PyYAML)."
+
+# chart NAME FROM...: a chart NAME in ${tmp} that uses the library, from the files of the folders FROM.
+chart() {
+  local dir="${tmp}/$1" from
+  shift
+  mkdir -p "${dir}/charts"
+  for from in "$@"; do cp -R "${from}/." "${dir}/"; done
+  for from in "${dir}"/templates/*.tmpl "${dir}"/templates/tests/*.tmpl; do [[ ! -f "${from}" ]] || mv "${from}" "${from%.tmpl}"; done
+  [[ -f "${dir}/Chart.yaml" ]] ||
+    printf 'apiVersion: v2\nname: %s\nversion: 0.1.0\n' "${dir##*/}" >"${dir}/Chart.yaml"
+  printf 'dependencies:\n  - {name: app-lib, version: ">=0.0.0-0"}\n' >>"${dir}/Chart.yaml"
+  cp -R app-lib "${dir}/charts/"
+}
+
+# Nothing of the source is left over: each template, helper, suite, file and rule test that it has (source.tsv, made by
+# from-source.sh) is here, or stays.tsv says why it stays with a project. An entry there that is not needed is red too.
+left="$(
+  while IFS=$'\t' read -r kind name; do
+    case "${kind}" in
+      template) here="app-lib/templates/_$(basename "${name%.*}").tpl" && [[ "${name}" != _helpers.tpl ]] || here=app-lib/templates/_helpers.tpl ;;
+      suite) here="tests/suites/${name}" ;;
+      file) here="app-lib/${name}" ;;
+      rules) here="tests/rule-tests/${name#tests/rules/}" ;;
+      helper) here="" && ! grep -rqF "define \"app-lib.${name}\"" app-lib/templates || here=app-lib/templates ;;
+      *) fail "tests/reference/source.tsv: unknown kind ${kind}" ;;
+    esac
+    stays="$(awk -F'\t' -v k="${kind}" -v n="${name}" '$1 == k && $2 == n && $3 != ""' tests/reference/stays.tsv)"
+    if [[ -n "${here}" && -e "${here}" ]]; then
+      [[ -z "${stays}" ]] || echo "${kind} ${name}: in stays.tsv, but it is here"
+    else
+      [[ -n "${stays}" ]] || echo "${kind} ${name}: not in the library, and not in stays.tsv"
+    fi
+  done <tests/reference/source.tsv
+  while IFS=$'\t' read -r kind name _; do
+    grep -qxF "${kind}"$'\t'"${name}" tests/reference/source.tsv || echo "${kind} ${name}: in stays.tsv, but the source has none"
+  done <tests/reference/stays.tsv
+)"
+[[ -s tests/reference/source.tsv && -z "${left}" ]] || fail "left over from the source: ${left:-tests/reference/source.tsv is empty}"
+
+# The smallest user, with the library as it is released.
+chart lib-user app-lib/tests/lib-user
+"${HELM}" lint --quiet "${tmp}/lib-user"
+grep -q 'name: lib-user' <<<"$("${HELM}" template t "${tmp}/lib-user")" || fail "lib-user: no object"
+
+# The two test charts. Both are a chart app, as the source is: its name and versions reach the labels. fixture-thin
+# is a project as it will be: the same values, own template and notes, and one app.yaml.
+for name in fixture-app fixture-thin; do
+  mkdir -p "${tmp}/${name}"
+  printf 'apiVersion: v2\nname: app\nversion: 0.1.0\nappVersion: "1.0.0"\n' >"${tmp}/${name}/Chart.yaml"
+done
+chart fixture-app tests/fixture-app
+chart fixture-thin tests/fixture-app tests/fixture-thin
+want="$(printf '%s\n' "${moved[@]}" own | sort)"
+got="$(cd "${tmp}/fixture-app/templates" && find . -name '*.yaml' | sed 's|^\./||; s|\.yaml$||' | sort)"
+[[ "${got}" == "${want}" ]] || fail "fixture-app's templates are not the moved ones and own.yaml: ${got//$'\n'/ }"
+for name in "${moved[@]}"; do rm "${tmp}/fixture-thin/templates/${name}.yaml"; done
+suites=(tests/suites/*_test.yaml)
+[[ -f "${suites[0]}" ]] || fail "no render test in tests/suites"
+
+# only FILES...: of a render, the documents that come from these template files.
+only() {
+  awk -v files=" $* " '
+    /^---$/ { on = 0; next }
+    /^# Source: / { name = $3; sub(/^[^\/]*\/templates\//, "", name); sub(/\.yaml$/, "", name); on = index(files, " " name " ") > 0
+      if (on) print "---" }
+    on'
+}
+
+# unshape FILE: a stored reference with its hashes bare again, as helm prints them (scripts/from-source.sh).
+unshape() {
+  sed 's/^\( *checksum\/[^:]*: \)sha256 \([0-9a-f]\{64\}\)$/\1\2/' "$1"
+}
+
+# exact: of a render, the objects whose text must be the source's, byte for byte, and not only parse to the same: the
+# rules (PromQL and annotations hold braces that a template would eat) and the dashboards. The label with the chart's
+# version and the blank lines at the end of a document are left out.
+exact() {
+  only prometheusrule gmp-rules gmp-cluster-rules dashboards |
+    awk '/^ *helm\.sh\/chart: / { next } /^$/ { blank = blank "\n"; next } /^---$/ { blank = "" } { printf "%s%s\n", blank, $0; blank = "" }'
+}
+
+# same A B WHAT: the two renders hold the same objects. A render without an object fails too.
+same() {
+  local out
+  out="$(eval "${RENDER_COMPARE} \"\$1\" \"\$2\"" 2>&1)" || fail "$3: ${out}"
+}
+
+# compare NAME FILE...: one row of renders.tsv, on both test charts.
+compare() {
+  local name="$1" file args=() dir reference="tests/reference/$1.render"
+  shift
+  for file in "$@"; do args+=(-f "${tmp}/fixture-app/${file}"); done
+  for dir in fixture-app fixture-thin; do
+    "${HELM}" template svc "${tmp}/${dir}" --namespace app --kube-version 1.34.0 "${args[@]}" >"${tmp}/${name}.${dir}"
+  done
+  same "${tmp}/${name}.fixture-app" "${tmp}/${name}.fixture-thin" "${name}: fixture-thin differs from fixture-app"
+  [[ "${major}" != v3.* || ! -f "tests/reference/${name}.helm3.render" ]] || reference="tests/reference/${name}.helm3.render"
+  unshape "${reference}" | only "${moved[@]}" >"${tmp}/${name}.reference"
+  # Every object but the project's own, so that one too many is seen as well.
+  awk '/^---$/ { on = 0; next } /^# Source: / { on = $3 !~ /\/own\.yaml$/; if (on) print "---" } on' \
+    "${tmp}/${name}.fixture-app" >"${tmp}/${name}.moved"
+  same "${tmp}/${name}.reference" "${tmp}/${name}.moved" "${name}: not the source's objects"
+  cmp -s <(exact <"${reference}") <(exact <"${tmp}/${name}.fixture-app") ||
+    fail "${name}: a rule or a dashboard is not the source's, byte for byte: $(diff <(exact <"${reference}") <(exact <"${tmp}/${name}.fixture-app") | head -5)"
+}
+
+# The probes render the fixture without a values file, and validate-values refuses a release without a host.
+host=(--set edge.hosts.root=a.example)
+major="$("${HELM}" version --template '{{.Version}}')"
+# Helm 3 honours a null in a chart's own values.yaml; Helm 4 drops it, so the library's default comes back.
+# below and kept are what then stays of the two defaults that values.yaml nulls below app-lib:.
+case "${major}" in
+  v3.*) none=null below='' kept='' ;;
+  v4.*) none='"library"' below='"below":"library",' kept='"below":1,' ;;
+  *) fail "unknown Helm version ${major}" ;;
+esac
+
+# Every values file of the fixture is a row, and every row has its reference.
+rows="$(grep -v '^#' tests/reference/renders.tsv)"
+for file in tests/fixture-app/ci/*.yaml tests/fixture-app/values.*.yaml tests/fixture-app/extra/*.yaml; do
+  grep -qwF -- "${file#tests/fixture-app/}" <<<"${rows}" || fail "no row of renders.tsv renders ${file}"
+done
+export major tmp HELM RENDER_COMPARE
+export -f compare same only exact unshape fail
+# moved is an array, which a function cannot inherit: it goes as text.
+export moved_list="${moved[*]}"
+# The text in single quotes is the program of each process.
+# shellcheck disable=SC2016
+xargs -d '\n' -P 4 -I {} bash -Eeuo pipefail -c 'read -r -a moved <<<"${moved_list}"; read -r -a row <<<"$1"; compare "${row[@]}"' _ {} <<<"${rows}" ||
+  fail "a render differs (above)"
+# A changed checksum in a stored reference turns the comparison red, through the shape it is stored in.
+sed "s/^\( *checksum\/[^:]*: sha256 \)[0-9a-f]\{64\}$/\1$(printf '%064d' 0)/" tests/reference/local-secret.render >"${tmp}/changed.render"
+unshape "${tmp}/changed.render" | only "${moved[@]}" >"${tmp}/changed.objects"
+status=0
+changed="$(eval "${RENDER_COMPARE} \"\${tmp}/changed.objects\" \"\${tmp}/local-secret.moved\"" 2>&1)" || status=$?
+for name in config secret; do
+  [[ "${status}" == 1 && "${changed}" == *"annotations[\"checksum/${name}\"]: changed"* ]] ||
+    fail "a changed checksum/${name} is not seen (exit ${status}): ${changed}"
+done
+
+# No upgrade breaks a project: no name, selector, label or claim template changes without a major version.
+HELM="${HELM}" scripts/upgrade-diff.sh "${tmp}/fixture-thin" || fail "upgrade-diff (above)"
+
+[[ -n "$(cat tests/reference/*.render | exact)" ]] || fail "no reference render has a rule or a dashboard"
+
+# The source's rule tests, on the rules that the library renders, in both flavours.
+rules() {
+  local flavour="$1" kinds="$2" dir="${tmp}/rules-$1" files
+  shift 2
+  mkdir -p "${dir}"
+  "${HELM}" template svc "${tmp}/fixture-thin" --namespace app -f "${tmp}/fixture-thin/ci/identity.yaml" \
+    --set monitoring.prometheusRule=true,monitoring.alerts.certificateExpiry.enabled=true "$@" >"${dir}/render.yaml"
+  yq ea "[select(${kinds}) | .spec.groups[]] | {\"groups\": .}" "${dir}/render.yaml" >"${dir}/rules.yaml"
+  [[ "$(yq '.groups | length' "${dir}/rules.yaml")" -gt 0 ]] || fail "rules, ${flavour}: the render has no rule group"
+  promtool check rules "${dir}/rules.yaml" >"${dir}/check.log" 2>&1 || fail "rules, ${flavour}: $(cat "${dir}/check.log")"
+  files=(tests/rule-tests/*.test.yaml)
+  [[ ! -d "tests/rule-tests/${flavour}" ]] || files+=("tests/rule-tests/${flavour}"/*.test.yaml)
+  cp "${files[@]}" "${dir}/"
+  (cd "${dir}" && promtool test rules ./*.test.yaml) >"${dir}/test.log" 2>&1 || fail "rules, ${flavour}: $(cat "${dir}/test.log")"
+  rule_runs=$((rule_runs + ${#files[@]}))
+}
+for tool in promtool yq kubeconform; do
+  command -v "${tool}" >/dev/null || fail "${tool} is not on PATH (make tools)"
+done
+rule_runs=0
+rules prometheus-operator '.kind == "PrometheusRule"'
+rules gmp '.kind == "Rules" or .kind == "ClusterRules"' --set monitoring.flavour=gmp,monitoring.gmp.clusterRules.enabled=true
+echo "chart-tests: the rules of both flavours pass promtool check and ${rule_runs} unit-test file runs"
+
+# kubeconform, strict and offline, on every render, at each Kubernetes version that the shared CI pins a spec of. The
+# spec and the generator of its schemas are those of the checkout of pipelines that RENDER_COMPARE is in (CI: the
+# gate's own, which its chart job installs). The CRD schemas are the source's, in tests/crds.
+eval "set -- ${RENDER_COMPARE}"
+pipelines="${!#}"
+pipelines="${pipelines%/scripts/render_compare.py}"
+# kubeconform passes over a file whose name it does not know, so the renders get one; all objects must be counted.
+mkdir "${tmp}/golden"
+for render in "${tmp}"/*.fixture-thin; do cp "${render}" "${tmp}/golden/$(basename "${render}" .fixture-thin).yaml"; done
+objects="$(cat "${tmp}"/golden/*.yaml | grep -c '^kind:')"
+specs=("${K8S_OPENAPI_DIR:-${pipelines}/.tools/opt}"/k8s-openapi-*/k8s-openapi)
+[[ -f "${specs[0]}" ]] || fail "no Kubernetes OpenAPI spec: set K8S_OPENAPI_DIR (app-lib/README.md, Test)"
+for spec in "${specs[@]}"; do
+  version="${spec%/k8s-openapi}"
+  version="${version##*/k8s-openapi-}"
+  python3 -I "${pipelines}/scripts/ci/kube_schemas.py" core "${spec}" "${tmp}/schemas/v${version}-standalone-strict" >/dev/null
+  validate=(kubeconform -strict -summary -kubernetes-version "${version}"
+    -schema-location "${tmp}/schemas/{{ .NormalizedKubernetesVersion }}-standalone{{ .StrictSuffix }}/{{ .ResourceKind }}{{ .KindSuffix }}.json"
+    -schema-location "tests/crds/{{ .ResourceKind }}-{{ .ResourceAPIVersion }}.json")
+  # An unknown field fails, in a core kind and in a custom one, and so does a kind without a schema.
+  for canary in '{apiVersion: v1, kind: ConfigMap, metadata: {name: c}, unknownField: 1}' \
+    '{apiVersion: gateway.networking.k8s.io/v1, kind: HTTPRoute, metadata: {name: r}, spec: {unknownField: 1}}' \
+    '{apiVersion: example.test/v1, kind: Widget, metadata: {name: w}}'; do
+    ! "${validate[@]}" - <<<"${canary}" >/dev/null 2>&1 || fail "kubeconform ${version}: validated ${canary}"
+  done
+  out="$("${validate[@]}" "${tmp}/golden" 2>&1)" || fail "kubeconform ${version}: ${out}"
+  [[ "${out}" == *"Valid: ${objects}, Invalid: 0, Errors: 0, Skipped: 0"* ]] ||
+    fail "kubeconform ${version}: not all ${objects} objects were validated: ${out}"
+  echo "chart-tests: kubeconform, Kubernetes ${version}: ${out##*Summary: }"
+done
+
+# validate-values renders no object: it only refuses values, which its suites check.
+for name in "${moved[@]}"; do
+  [[ "${name}" != validate-values ]] || continue
+  grep -qx "# Source: app/templates/${name}.yaml" tests/reference/*.render || fail "no reference render has an object of ${name}.yaml"
+done
+echo "chart-tests: $(wc -l <<<"${rows}") values files compared with Helm ${major}, $(cat "${tmp}"/*.reference | grep -c '^kind:') objects of the source, no difference"
+
+# The moved tests are all there: each suite has the cases it had in the source.
+cases=0
+while IFS=$'\t' read -r suite count; do
+  [[ "$(grep -cE '^(  - |    )it:' "tests/suites/${suite}")" == "${count}" ]] || fail "tests/suites/${suite}: not ${count} cases"
+  cases=$((cases + count))
+done <tests/reference/cases.tsv
+((cases > 0)) || fail "tests/reference/cases.tsv names no case"
+own_cases="$(grep -cE '^(  - |    )it:' tests/suites/init_test.yaml)"
+
+# unittest CHART CASES ARGS...: all pass, and none is missing. Its test tool writes a missing snapshot and passes, so
+# the snapshots must be the same afterwards.
+unittest() {
+  local dir="$1" count="$2" out
+  shift 2
+  out="$("${HELM}" unittest "$@" "${dir}" 2>&1)" || fail "${out}"
+  grep -Eq "^Tests: +${count} passed, ${count} total" <<<"${out}" || fail "${dir##*/}: expected ${count} cases: ${out}"
+  diff -r tests/suites/__snapshot__ "${dir}/tests/__snapshot__" ||
+    fail "${dir##*/}: a snapshot was missing or has changed"
+}
+
+# global CHART EXPECTED-JSON HELM-ARGS...: the global values that the project's own template sees.
+global() {
+  local dir="$1" want="$2" out got
+  shift 2
+  out="$("${HELM}" template t "${dir}" "${host[@]}" --show-only templates/own.yaml "$@")"
+  got="$(sed -n 's/^  global: //p' <<<"${out}")"
+  want="\"${want//\"/\\\"}\""
+  [[ "${got}" == "${want}" ]] || fail "${dir##*/} ${major} $*: expected ${want}, got ${got}"
+}
+
+# probe CHART EXPECTED-JSON HELM-ARGS...: the values that the project's own template sees.
+probe() {
+  local dir="$1" want="$2" out got
+  shift 2
+  out="$("${HELM}" template t "${dir}" "${host[@]}" --show-only templates/own.yaml "$@")"
+  got="$(sed -n 's/^  probe: //p' <<<"${out}")"
+  want="\"${want//\"/\\\"}\""
+  [[ "${got}" == "${want}" ]] || fail "${dir##*/} ${major} $*: expected ${want}, got ${got}"
+}
+
+# refused CHART PATH: the render fails and names the file.
+refused() {
+  local out
+  ! out="$("${HELM}" template t "$1" "${host[@]}" --set "probeFile=$2" 2>&1)" || fail "${1##*/}: $2 rendered"
+  grep -qF "app-lib: no file $2 in the library, or it is empty" <<<"${out}" || fail "${1##*/}: $2: ${out}"
+}
+
+map='"map":{"below":1,"changed":2,"kept":1}'
+rest="\"plain\":\"library\",\"set\":\"project\",\"text\":\"\",\"zero\":0"
+for dir in "${tmp}/fixture-app" "${tmp}/fixture-thin"; do
+  cat tests/library/values.yaml >>"${dir}/charts/app-lib/values.yaml"
+  mkdir -p "${dir}/charts/app-lib/files" "${dir}/tests"
+  echo 'a file of the library' >"${dir}/charts/app-lib/files/probe.txt"
+  : >"${dir}/charts/app-lib/files/empty.txt"
+  cp "${suites[@]}" "${dir}/tests/"
+  cp -R tests/suites/__snapshot__ "${dir}/tests/"
+
+  probe "${dir}" "{\"below\":\"library\",\"block\":{\"x\":1},\"emptied\":[],\"env\":\"library\",\"envSet\":\"project\",\"flag\":false,\"list\":[\"c\"],${map},\"none\":${none},${rest}}"
+  # null in an environment file stays null, unless the project's values.yaml sets the key: then Helm removes the key
+  # before any template runs, and the library's default comes back.
+  probe "${dir}" "{\"below\":\"library\",\"block\":null,\"emptied\":[],\"env\":null,\"envSet\":\"library\",\"flag\":false,\"list\":[\"c\"],${map},\"none\":${none},${rest}}" \
+    -f tests/library/env-null.yaml
+  # null below app-lib: removes the default.
+  probe "${dir}" "{\"block\":{\"x\":1},\"emptied\":[],\"env\":\"library\",\"envSet\":\"project\",\"flag\":false,\"list\":[\"c\"],\"map\":{\"changed\":2,\"kept\":1},\"none\":${none},${rest}}" \
+    -f tests/library/below-null.yaml
+  # The same in the chart's own values.yaml: Helm 3 removes the default, Helm 4 drops the null there too.
+  cp "${dir}/values.yaml" "${tmp}/values.yaml"
+  cat tests/library/below-null.yaml >>"${dir}/values.yaml"
+  probe "${dir}" "{${below}\"block\":{\"x\":1},\"emptied\":[],\"env\":\"library\",\"envSet\":\"project\",\"flag\":false,\"list\":[\"c\"],\"map\":{${kept}\"changed\":2,\"kept\":1},\"none\":${none},${rest}}"
+  cp "${tmp}/values.yaml" "${dir}/values.yaml"
+
+  grep -qF 'file: "a file of the library\n"' <<<"$("${HELM}" template t "${dir}" "${host[@]}" --set probeFile=files/probe.txt)" ||
+    fail "${dir##*/}: the library's file is not read"
+  refused "${dir}" files/missing.txt
+  refused "${dir}" files/empty.txt
+
+  # global: the library's default reaches a project that has no global, and the project's value wins.
+  global "${dir}" '{"imagePullSecrets":[]}'
+  global "${dir}" '{"imagePullSecrets":["mine"]}' --set 'global.imagePullSecrets[0]=mine'
+
+  # "Off" is a written value: an empty text omits the finished Job's lifetime, as null does in the source.
+  job="$("${HELM}" template t "${dir}" "${host[@]}")"
+  grep -q '^  ttlSecondsAfterFinished: 86400$' <<<"${job}" || fail "${dir##*/}: no lifetime on the migration Job"
+  job="$("${HELM}" template t "${dir}" "${host[@]}" --set-string migration.ttlSecondsAfterFinished=)"
+  ! grep -q '^  ttlSecondsAfterFinished:' <<<"${job}" || fail "${dir##*/}: an empty text does not omit the Job's lifetime"
+
+  # An empty text switches off a key of the ExternalSecret too.
+  secret="$("${HELM}" template t "${dir}" "${host[@]}" --set secrets.externalSecret.enabled=true)"
+  grep -q 'secretKey: DB_USER$' <<<"${secret}" || fail "${dir##*/}: no DB_USER in the ExternalSecret"
+  secret="$("${HELM}" template t "${dir}" "${host[@]}" --set secrets.externalSecret.enabled=true --set-string secrets.externalSecret.keys.DB_USER=)"
+  ! grep -q 'secretKey: DB_USER$' <<<"${secret}" || fail "${dir##*/}: an empty text does not switch off a key of the ExternalSecret"
+done
+# The moved suites name template files, which fixture-thin does not have.
+unittest "${tmp}/fixture-app" $((cases + own_cases))
+unittest "${tmp}/fixture-thin" "${own_cases}" -f tests/init_test.yaml
+echo "chart-tests: moved test cases: ${cases} in the source, ${cases} run"
+echo "chart-tests: passed with Helm ${major}"
