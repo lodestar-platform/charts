@@ -1,0 +1,14 @@
+# Changelog
+
+## 1.0.0-rc.1 (2026-12-28)
+
+
+### Features
+
+* add the tenant and secret-store charts ([#6](https://github.com/lodestar-platform/charts/issues/6)) ([d58f4ae](https://github.com/lodestar-platform/charts/commit/d58f4ae599cb4033f8f0a5394d01c680841b7963))
+* link each chart to its own page ([#10](https://github.com/lodestar-platform/charts/issues/10)) ([5a31a36](https://github.com/lodestar-platform/charts/commit/5a31a368d7f14039b36b52ec18af67627fe6634e))
+
+
+### Bug Fixes
+
+* let another chart depend on tenant and secret-store ([#14](https://github.com/lodestar-platform/charts/issues/14)) ([3b73e9a](https://github.com/lodestar-platform/charts/commit/3b73e9a4a1cb294c339af4a300716930aab3196e))
