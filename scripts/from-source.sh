@@ -226,8 +226,13 @@ edited() {
   done
 }
 edited openbao openbao-role 'role: app-your-service-name-dev' 'role: app-svc-qa'
+edited openbao openbao-own 'https://openbao-active.openbao.svc:8200' 'https://bao.example.test:8200' \
+  'name: openbao-ca' 'name: own-ca' 'key: ca.crt' 'key: root.crt' 'path: apps' 'path: secrets' \
+  'mountPath: kubernetes' 'mountPath: k8s-qa' 'openbao]' 'bao]'
+edited openbao openbao-http 'https://openbao-active.openbao.svc:8200' 'http://openbao.openbao.svc:8200' \
+  'caProvider:' '' 'type: ConfigMap' '' 'name: openbao-ca' '' 'key: ca.crt' ''
 edited infisical infisical-own 'hostAPI: https://app.infisical.com' 'hostAPI: https://infisical.example.test' \
-  'projectSlug: your-infisical-project' 'projectSlug: svc-project' 'environmentSlug: dev' 'environmentSlug: qa'
+  'projectSlug: your-infisical-project' 'projectSlug: svc-project' 'environmentSlug: dev' 'environmentSlug: qa' 'secretsPath: /' 'secretsPath: /svc'
 chart_crds="${source}/charts/app/ci/crds"
 cp "${chart_crds}/external-secrets.io/secretstore_v1.json" secret-store/ci/crds/external-secrets.io/
 {

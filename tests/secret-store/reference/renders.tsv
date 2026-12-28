@@ -3,4 +3,6 @@ secret-manager	secret-store/ci/identity.yaml secret-store/ci/secret-manager-valu
 openbao	secret-store/ci/identity.yaml secret-store/ci/openbao-values.yaml
 infisical	secret-store/ci/identity.yaml secret-store/ci/infisical-values.yaml
 openbao-role	secret-store/ci/identity.yaml secret-store/ci/openbao-values.yaml tests/secret-store/values/openbao-role.yaml
+openbao-own	secret-store/ci/identity.yaml secret-store/ci/openbao-values.yaml tests/secret-store/values/openbao-own.yaml
+openbao-http	secret-store/ci/identity.yaml secret-store/ci/openbao-values.yaml tests/secret-store/values/openbao-http.yaml
 infisical-own	secret-store/ci/identity.yaml secret-store/ci/infisical-values.yaml tests/secret-store/values/infisical-own.yaml

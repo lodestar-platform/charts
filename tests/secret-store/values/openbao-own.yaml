@@ -1,0 +1,8 @@
+openbao:
+  server: https://bao.example.test:8200
+  ca:
+    configMap: own-ca
+    key: root.crt
+  path: secrets
+  mountPath: k8s-qa
+  audience: bao

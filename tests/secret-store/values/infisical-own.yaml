@@ -2,3 +2,4 @@ infisical:
   hostAPI: https://infisical.example.test
   projectSlug: svc-project
   environmentSlug: qa
+  secretsPath: /svc

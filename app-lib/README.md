@@ -3,7 +3,7 @@
 A Helm library chart. It holds the standard Kubernetes objects of a service as named templates, so that one fix
 reaches every project by a new version.
 
-**It is not released.** It renders the objects below.
+Each release is a signed package, `oci://ghcr.io/lodestar-platform/charts/app-lib` ([Release a chart](../docs/releases.md)). It renders the objects below.
 
 A library chart is never installed by itself. A project's chart depends on it, by version:
 [Use a chart library](../docs/use-a-library.md). What a new version may change:

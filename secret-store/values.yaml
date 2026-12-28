@@ -2,6 +2,17 @@
 # Required: "" is refused. Each kind is one file of templates/, which says what the store needs beside it.
 kind: ""
 openbao:
+  server: https://openbao-active.openbao.svc:8200
+  ca:
+    # The CA that signed OpenBao's certificate, in a ConfigMap of the same namespace. false: a server whose certificate
+    # the operator's image trusts already, or http on a test cluster.
+    enabled: true
+    configMap: openbao-ca
+    key: ca.crt
+  # The KV v2 engine, the mount of the Kubernetes auth method, and the audience its roles expect.
+  path: apps
+  mountPath: kubernetes
+  audience: openbao
   # The Kubernetes-auth role (and policy) of this namespace in OpenBao: app-<service>-<env>, in the database namespace
   # app-<service>-<env>-db.
   role: app-your-service-name-dev
@@ -10,3 +21,4 @@ infisical:
   hostAPI: https://app.infisical.com
   projectSlug: your-infisical-project
   environmentSlug: dev
+  secretsPath: /
