@@ -6,6 +6,7 @@ store files of [`fullstack_template`](https://github.com/lodestar-platform/fulls
 (`deploy/external-secrets` at `v7.0.0`) and renders the same.
 
 Each release is a signed package, `oci://ghcr.io/lodestar-platform/charts/secret-store` ([Release a chart](../docs/releases.md)).
+From version 1.0.0 on, these rules say what a new version may change: [Compatibility](../docs/compatibility.md).
 
 ## Kinds
 

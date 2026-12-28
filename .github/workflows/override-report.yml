@@ -13,4 +13,4 @@ jobs:
   overrides:
     permissions:
       contents: read
-    uses: lodestar-platform/pipelines/.github/workflows/reusable-override-report.yml@v1.4.1
+    uses: lodestar-platform/pipelines/.github/workflows/reusable-override-report.yml@v1.4.2

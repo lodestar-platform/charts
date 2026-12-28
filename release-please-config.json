@@ -6,6 +6,7 @@
   "separate-pull-requests": true,
   "bump-minor-pre-major": true,
   "draft": true,
+  "prerelease": true,
   "always-update": true,
   "force-tag-creation": true,
   "packages": {

@@ -5,11 +5,11 @@ released as a signed OCI chart to `ghcr.io/lodestar-platform/charts/<chart>`.
 
 ## The charts
 
-| Chart | Kind | What it is for | State |
+| Chart | Kind | What it is for | Releases |
 |---|---|---|---|
-| [`app-lib`](app-lib/README.md) | library | the standard Kubernetes objects of a service; a project's chart depends on it | nothing released |
-| [`tenant`](tenant/README.md) | component | what a cluster admin sets up once for a project in an environment, before the project deploys | nothing released |
-| [`secret-store`](secret-store/README.md) | component | the connection of a project to its secret store | nothing released |
+| [`app-lib`](app-lib/README.md) | library | the standard Kubernetes objects of a service; a project's chart depends on it | [changelog](app-lib/CHANGELOG.md) |
+| [`tenant`](tenant/README.md) | component | what a cluster admin sets up once for a project in an environment, before the project deploys | [changelog](tenant/CHANGELOG.md) |
+| [`secret-store`](secret-store/README.md) | component | the connection of a project to its secret store | [changelog](secret-store/CHANGELOG.md) |
 
 A **library** chart is not installed by itself. It gives other charts named templates. A **component** chart is
 installed as it is, with your values.
@@ -18,6 +18,8 @@ installed as it is, with your values.
 
 - [Use a chart library](docs/use-a-library.md): how a project takes `app-lib`, in two pull requests.
 - [Compatibility](docs/compatibility.md): what a new version may change.
+- [A red upgrade diff](docs/upgrade-diff.md): what each message means and what to do.
+- [Leave a library](docs/leave-a-library.md): how a project copies `app-lib` into its own chart.
 - [Release a chart](docs/releases.md): versions, tags and the release.
 
 ## Work on the charts

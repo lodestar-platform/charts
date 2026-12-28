@@ -5,6 +5,7 @@ bootstrap of [`fullstack_template`](https://github.com/lodestar-platform/fullsta
 at `v7.0.0`), moved here with one difference: its Namespaces are kept (below).
 
 Each release is a signed package, `oci://ghcr.io/lodestar-platform/charts/tenant` ([Release a chart](../docs/releases.md)).
+From version 1.0.0 on, these rules say what a new version may change: [Compatibility](../docs/compatibility.md).
 
 ## What it renders
 

@@ -19,7 +19,7 @@ jobs:
     permissions:
       contents: read
       security-events: write # only the jobs that upload findings to code scanning get it
-    uses: lodestar-platform/pipelines/.github/workflows/reusable-ci.yml@v1.4.1
+    uses: lodestar-platform/pipelines/.github/workflows/reusable-ci.yml@v1.4.2
     with:
       charts-folder: .
       bats-tools: shellcheck shfmt helm yq # what scripts/tools.sh installs for the shell tests
