@@ -302,14 +302,68 @@ rows="$(grep -v '^#' tests/reference/renders.tsv)"
 for file in tests/fixture-app/ci/*.yaml tests/fixture-app/values.*.yaml tests/fixture-app/extra/*.yaml; do
   grep -qwF -- "${file#tests/fixture-app/}" <<<"${rows}" || fail "no row of renders.tsv renders ${file}"
 done
+# The full schema, app-lib/values.full.schema.json, describes the merged values: what app-lib.init leaves. Helm does
+# the merge, in a copy of fixture-thin whose one template prints it, and the check, in a chart that holds only the
+# schema. The keys of own.yaml (probe, probeFile) are the fixture's, not the library's.
+schema=app-lib/values.full.schema.json
+[[ -f "${schema}" ]] || fail "no ${schema}"
+mkdir "${tmp}/checker"
+cp -R "${tmp}/fixture-thin" "${tmp}/dump"
+rm -rf "${tmp}/dump/templates"
+mkdir "${tmp}/dump/templates"
+printf '{{- include "app-lib.init" . -}}\nmerged: {{ omit .Values "app-lib" "probe" "probeFile" | toJson }}\n' \
+  >"${tmp}/dump/templates/dump.yaml"
+printf 'apiVersion: v2\nname: merged-values\nversion: 0.1.0\n' >"${tmp}/checker/Chart.yaml"
+cp "${schema}" "${tmp}/checker/values.schema.json"
+
+# valid FILE: Helm checks the values of FILE against the full schema, and says what it refuses.
+valid() {
+  "${HELM}" template v "${tmp}/checker" -f "$1" 2>&1
+}
+
+# merged NAME FILE...: the merged values of one row, in ${tmp}/NAME.merged.
+merged() {
+  local name="$1" file out args=()
+  shift
+  for file in "$@"; do args+=(-f "${tmp}/fixture-app/${file}"); done
+  "${HELM}" template v "${tmp}/dump" "${args[@]}" | sed -n 's/^merged: //p' >"${tmp}/${name}.merged"
+  [[ -s "${tmp}/${name}.merged" ]] || fail "${name}: no merged values"
+  out="$(valid "${tmp}/${name}.merged")" || fail "${name}: the full schema refuses the merged values: ${out}"
+}
+
 export major tmp HELM RENDER_COMPARE
-export -f compare same only exact unshape fail
+export -f compare merged valid same only exact unshape fail
 # moved is an array, which a function cannot inherit: it goes as text.
 export moved_list="${moved[*]}"
 # The text in single quotes is the program of each process.
 # shellcheck disable=SC2016
-xargs -d '\n' -P 4 -I {} bash -Eeuo pipefail -c 'read -r -a moved <<<"${moved_list}"; read -r -a row <<<"$1"; compare "${row[@]}"' _ {} <<<"${rows}" ||
-  fail "a render differs (above)"
+xargs -d '\n' -P 4 -I {} bash -Eeuo pipefail -c 'read -r -a moved <<<"${moved_list}"; read -r -a row <<<"$1"; compare "${row[@]}"; merged "${row[@]}"' _ {} <<<"${rows}" ||
+  fail "a render differs, or its merged values are refused (above)"
+# The check is not an empty one: each of these changes to the merged values of dev is refused, and named.
+count=0
+while IFS=$'\t' read -r edit want; do
+  yq -o json "${edit}" "${tmp}/dev.merged" >"${tmp}/changed.merged"
+  ! out="$(valid "${tmp}/changed.merged")" || fail "the full schema does not see: ${edit}"
+  [[ "${out}" == *"${want}"* ]] || fail "${edit}: refused for another reason: ${out}"
+  count=$((count + 1))
+done <<'CASES'
+.rollout.typo = 1	additional properties 'typo' not allowed
+.rollout.minReadySeconds = "soon"	/rollout/minReadySeconds
+del(.secrets.externalSecret.refreshInterval) | .secrets.externalSecret.enabled = true	missing property 'refreshInterval'
+CASES
+((count == 3)) || fail "${count} of 3 changed values tried"
+# Every top-level key of the library's defaults is in the full schema, and the other way round, but for the keys
+# that only a project sets.
+keys="$(yq -r 'keys | .[]' app-lib/values.yaml)"
+project=(environment frontend fullnameOverride images nameOverride)
+diff <(printf '%s\n' "${keys}" "${project[@]}" | LC_ALL=C sort) <(yq -r '.properties | keys | .[]' "${schema}" | LC_ALL=C sort) ||
+  fail "${schema} and app-lib/values.yaml have other top-level keys (< expected, > in the schema)"
+# The released package holds it, and no values.schema.json: Helm would apply that one to the almost empty
+# values below the key app-lib.
+"${HELM}" package app-lib --destination "${tmp}/package" >/dev/null
+files="$(tar -tzf "${tmp}"/package/app-lib-*.tgz)"
+grep -qx app-lib/values.full.schema.json <<<"${files}" || fail "the package has no values.full.schema.json"
+! grep -qx app-lib/values.schema.json <<<"${files}" || fail "the package has a values.schema.json"
 # A changed checksum in a stored reference turns the comparison red, through the shape it is stored in.
 sed "s/^\( *checksum\/[^:]*: sha256 \)[0-9a-f]\{64\}$/\1$(printf '%064d' 0)/" tests/reference/local-secret.render >"${tmp}/changed.render"
 unshape "${tmp}/changed.render" | only "${moved[@]}" >"${tmp}/changed.objects"

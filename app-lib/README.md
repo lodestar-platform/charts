@@ -67,6 +67,21 @@ For a project's `NOTES.txt` there are also the helpers `app-lib.dbNamespace`, `a
 `app-lib.backendPort`, `app-lib.backendLivePath`, `app-lib.edgeRoles`, `app-lib.edgeRoutes`, `app-lib.edgeTunnelPath`
 and `app-lib.migrationJobName`.
 
+## The full schema
+
+`values.full.schema.json` describes the merged values: your values over the library's defaults, as `app-lib.init`
+leaves them, without the key `app-lib`. It is in the released package. Helm does not read it: it would check only
+`values.schema.json`, and in a library that one applies to the almost empty values below `app-lib:`.
+
+A project's CI reads it, in two ways:
+
+- It checks the merged values of every environment against it. This is where a required key that is missing, an
+  unknown key or a wrong type is found, also below `app-lib:`.
+- It makes its own `values.schema.json` from it, which Helm checks before any template runs: the same schema without
+  `required` for what the library has a default for, and with the key `app-lib`.
+
+A template of your own that has values of its own adds them to the schema that your project checks against.
+
 ## Test
 
 ```bash
@@ -83,7 +98,8 @@ OpenAPI spec of that checkout of `pipelines`: run `scripts/tools.sh k8s-openapi`
 holds `k8s-openapi-<version>/` in `K8S_OPENAPI_DIR`.
 
 What `make ci-chart-tests` checks: the renders against the source's (rules and dashboards byte for byte), the source's
-unit tests, its rule tests with `promtool`, kubeconform on every render, that nothing of the source is left over
+unit tests, its rule tests with `promtool`, kubeconform on every render, that the merged values of every render are
+valid against `values.full.schema.json`, that nothing of the source is left over
 (`tests/reference/stays.tsv` lists what stays with a project), and `scripts/upgrade-diff.sh`: a removed or renamed
 object, or a changed selector, label or claim template since the last release, is red unless the version is a major one
 or the change is marked as breaking ([compatibility](../docs/compatibility.md)). It needs the whole history with its
