@@ -20,8 +20,8 @@ workflows-check: ## actionlint and zizmor (offline)
 	@zizmor --offline --no-progress .github
 
 scripts-check: ## shellcheck and shfmt -d
-	@shellcheck -x scripts/*.sh tests/scripts/*.bats
-	@shfmt -d -i 2 -ci scripts/*.sh
+	@shellcheck -x scripts/*.sh app-lib/files/*.sh tests/scripts/*.bats
+	@shfmt -d -i 2 -ci scripts/*.sh app-lib/files/*.sh
 
 scripts-test: ## The shell tests (tests/scripts)
 	@bats tests/scripts
