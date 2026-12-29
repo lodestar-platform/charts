@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/lodestar-platform/charts/compare/app-lib-v1.0.0...app-lib-v1.0.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **app-lib:** name the missing key of an ExternalSecret ([#21](https://github.com/lodestar-platform/charts/issues/21)) ([d958f20](https://github.com/lodestar-platform/charts/commit/d958f20b68d11ca9c6c17701e2e61adc94879ec3))
+
 ## [1.0.0](https://github.com/lodestar-platform/charts/compare/app-lib-v1.0.0-rc.1...app-lib-v1.0.0) (2026-12-29)
 
 
