@@ -6,7 +6,7 @@ Your CI checks its signature before anything renders or scans the chart.
 In the commands, replace `1.2.3` with the version you take: see the [changelog](../app-lib/CHANGELOG.md). `charts/app` is
 your chart's folder.
 
-You need the shared CI of `pipelines` at 1.4.0 or later: an older one does not know the setting of pull request 1.
+You need the shared CI of `pipelines` at 1.4.3 or later: an older one refuses the scan exceptions that the library brings.
 Update it first, in a pull request of its own.
 
 ## The first use takes two pull requests

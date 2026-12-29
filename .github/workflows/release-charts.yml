@@ -24,6 +24,6 @@ jobs:
       packages: write # the chart, its signature and the statements
       id-token: write # keyless signing
       attestations: write # GitHub's record of each statement
-    uses: lodestar-platform/pipelines/.github/workflows/reusable-chart-release.yml@v1.4.2
+    uses: lodestar-platform/pipelines/.github/workflows/reusable-chart-release.yml@v1.4.3
     with:
       charts-folder: .
