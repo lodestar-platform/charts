@@ -140,6 +140,21 @@ The package holds `values.full.schema.json`, the schema of the merged values. He
 - Anything below `charts/` other than the declared, locked packages: no unpacked folder, no second file, no link.
 - A package that is not byte for byte the signed one of the release.
 
+A release of your chart always refuses such a package. A pull request is blocked in the profiles `standard` and
+`production`. In the profile `lite` the check only warns. To block there too, add this to `.github/gate-overrides.yaml`,
+with your team as the owner and a date at most 90 days ahead:
+
+```yaml
+- gate: iac-scan
+  context: pull_request
+  mode: "required"
+  reason: A chart library that is not the signed one must stop the merge.
+  owner: <your team>
+  expires: <YYYY-MM-DD>
+```
+
+This makes every finding of that scan block, not only the library check. Renew the entry before its date.
+
 The full rules and what to do when the check is red:
 [`pipelines`, "Use a chart library"](https://github.com/lodestar-platform/pipelines/blob/main/docs/README.md#use-a-chart-library).
 
