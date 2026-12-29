@@ -6,6 +6,11 @@
 
 bats_require_minimum_version 1.5.0
 
+# example NAME: the block below the guide's marker of that name
+example() {
+  awk -v mark="<!-- example:$1 -->" '$0 == mark {on = 1; next} on && /^```yaml$/ {in_block = 1; next} in_block && /^```$/ {exit} in_block' "${GUIDE}"
+}
+
 setup() {
   ROOT="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
   HELM="${HELM:-helm}"
@@ -17,7 +22,8 @@ setup() {
   printf 'apiVersion: v2\nname: my-service\nversion: 0.1.0\ndependencies:\n  - {name: app-lib, version: %s, repository: "oci://ghcr.io/lodestar-platform/charts"}\n' "${version}" >"${APP}/Chart.yaml"
   # the one line of the guide, and its example of the values
   grep -xF '{{ include "app-lib.all" . }}' "${GUIDE}" >"${APP}/templates/app.yaml"
-  awk '/^<!-- example:values -->$/ {on = 1; next} on && /^```yaml$/ {in_block = 1; next} in_block && /^```$/ {exit} in_block' "${GUIDE}" >"${APP}/values.yaml"
+  example values >"${APP}/values.yaml"
+  example identity >"${BATS_TEST_TMPDIR}/identity.yaml"
 }
 
 @test "the guide's example renders a backend, its database and no frontend" {
@@ -42,4 +48,14 @@ setup() {
   run --separate-stderr "${HELM}" template my-service "${APP}"
   [ "${status}" -eq 0 ]
   [ -z "$(yq -N -r '.kind // ""' <<<"${output}" | tr -d '[:space:]')" ]
+}
+
+@test "with the guide's placeholder for CI every image of the example has a digest" {
+  [ -s "${BATS_TEST_TMPDIR}/identity.yaml" ]
+  run --separate-stderr "${HELM}" template my-service "${APP}" -f "${BATS_TEST_TMPDIR}/identity.yaml"
+  [ "${status}" -eq 0 ]
+  images="$(yq -N -r '.. | select(tag == "!!map" and has("image")) | .image' <<<"${output}" | sort -u)"
+  echo "${images}"
+  [ "$(grep -c . <<<"${images}")" -ge 2 ]
+  [ "$(grep -cvE '@sha256:[0-9a-f]{64}$' <<<"${images}")" -eq 0 ]
 }
