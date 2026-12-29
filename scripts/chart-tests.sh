@@ -471,7 +471,10 @@ while IFS=$'\t' read -r suite count; do
   cases=$((cases + count))
 done <tests/reference/cases.tsv
 ((cases > 0)) || fail "tests/reference/cases.tsv names no case"
-own_cases="$(grep -cE '^(  - |    )it:' tests/suites/init_test.yaml)"
+# The cases of the library's own suites, which the source does not have: init_test.yaml runs on both test charts,
+# external_secrets_keys_test.yaml on fixture-app only, in a run of its own (below).
+init_cases=3
+keys_cases=6
 
 # unittest CHART CASES ARGS...: all pass, and none is missing. Its test tool writes a missing snapshot and passes, so
 # the snapshots must be the same afterwards.
@@ -567,7 +570,13 @@ for dir in "${tmp}/fixture-app" "${tmp}/fixture-thin"; do
   ! grep -q 'secretKey: DB_USER$' <<<"${secret}" || fail "${dir##*/}: an empty text does not switch off a key of the ExternalSecret"
 done
 # The moved suites name template files, which fixture-thin does not have.
-unittest "${tmp}/fixture-app" $((cases + own_cases))
-unittest "${tmp}/fixture-thin" "${own_cases}" -f tests/init_test.yaml
+# external_secrets_keys_test.yaml runs alone and without the schema: a project without a schema of its own meets the
+# template's message, and the fixture's schema would answer first. Every other suite runs with the schema.
+keys_suite=external_secrets_keys_test.yaml
+mv "${tmp}/fixture-app/tests/${keys_suite}" "${tmp}/${keys_suite}"
+unittest "${tmp}/fixture-app" $((cases + init_cases))
+mv "${tmp}/${keys_suite}" "${tmp}/fixture-app/tests/"
+unittest "${tmp}/fixture-app" "${keys_cases}" --skip-schema-validation -f "tests/${keys_suite}"
+unittest "${tmp}/fixture-thin" "${init_cases}" -f tests/init_test.yaml
 echo "chart-tests: moved test cases: ${cases} in the source, ${cases} run"
 echo "chart-tests: passed with Helm ${major}"
