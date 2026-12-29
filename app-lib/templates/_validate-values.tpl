@@ -159,8 +159,8 @@
 {{- fail (printf "%s: config.SERVICE_NAME must not be set: the chart sets the backend's SERVICE_NAME to the name of the release's objects (fullnameOverride changes it)." (include "app-lib.fullname" .)) }}
 {{- end }}
 {{- /*
-  values.yaml holds no host and no repository: they are one project's, so values.<env>.yaml sets
-  them. Each is required only when the render uses it.
+  values.yaml holds no host, no repository and no name in a secret store: they are one project's,
+  so values.<env>.yaml sets them. Each is required only when the render uses it.
 */ -}}
 {{- $needed := list }}
 {{- if not .Values.edge.hosts.root }}{{- $needed = append $needed "edge.hosts.root" }}{{- end }}
@@ -169,8 +169,12 @@
 {{- end }}
 {{- $alertRules := or .Values.monitoring.prometheusRule (and (eq .Values.monitoring.flavour "gmp") .Values.monitoring.gmp.clusterRules.enabled) }}
 {{- if and $alertRules (not .Values.monitoring.runbookUrl) }}{{- $needed = append $needed "monitoring.runbookUrl" }}{{- end }}
+{{- with .Values.secrets.externalSecret }}{{- if .enabled }}
+{{- if not (default dict .secretStoreRef).name }}{{- $needed = append $needed "secrets.externalSecret.secretStoreRef.name" }}{{- end }}
+{{- if not .remoteKeyTemplate }}{{- $needed = append $needed "secrets.externalSecret.remoteKeyTemplate" }}{{- end }}
+{{- end }}{{- end }}
 {{- if $needed }}
-{{- fail (printf "%s: %s is empty; set it in values.%s.yaml and pass that file with -f (values.yaml holds no host or repository)." (include "app-lib.fullname" .) (first $needed) (toString .Values.environment)) }}
+{{- fail (printf "%s: %s is empty; set it in values.%s.yaml and pass that file with -f (it is a project's own value: the library's values.yaml holds none)." (include "app-lib.fullname" .) (first $needed) (toString .Values.environment)) }}
 {{- end }}
 {{- /* The api host is a second hostname: the same name as the root host would route both to one place. */ -}}
 {{- if and .Values.edge.hosts.api (eq (lower .Values.edge.hosts.api) (lower .Values.edge.hosts.root)) }}
