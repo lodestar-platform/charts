@@ -6,8 +6,8 @@ Your CI checks its signature before anything renders or scans the chart.
 In the commands, replace `1.2.3` with the version you take: see the [changelog](../app-lib/CHANGELOG.md). `charts/app` is
 your chart's folder.
 
-You need the shared CI of `pipelines` at 1.4.3 or later: an older one refuses the scan exceptions that the library brings.
-Update it first, in a pull request of its own.
+You need the shared CI of `pipelines` at 1.5.0 or later. Versions before 1.4.3 refuse the scan exceptions that the library
+brings, and before 1.5.0 a changed library does not block every project. Update it first, in a pull request of its own.
 
 ## The first use takes two pull requests
 
@@ -140,20 +140,9 @@ The package holds `values.full.schema.json`, the schema of the merged values. He
 - Anything below `charts/` other than the declared, locked packages: no unpacked folder, no second file, no link.
 - A package that is not byte for byte the signed one of the release.
 
-A release of your chart always refuses such a package. A pull request is blocked in the profiles `standard` and
-`production`. In the profile `lite` the check only warns. To block there too, add this to `.github/gate-overrides.yaml`,
-with your team as the owner and a date at most 90 days ahead:
-
-```yaml
-- gate: iac-scan
-  context: pull_request
-  mode: "required"
-  reason: A chart library that is not the signed one must stop the merge.
-  owner: <your team>
-  expires: <YYYY-MM-DD>
-```
-
-This makes every finding of that scan block, not only the library check. Renew the entry before its date.
+A pull request with such a package is blocked in every profile, `lite` too, and so is a release of your chart. The gate is
+`chart-libraries`, and no setting of your project switches it off. It needs `pipelines` 1.5.0 or later: with an older one
+the check only warns in `lite`.
 
 The full rules and what to do when the check is red:
 [`pipelines`, "Use a chart library"](https://github.com/lodestar-platform/pipelines/blob/main/docs/README.md#use-a-chart-library).
