@@ -1,5 +1,5 @@
 {
   "app-lib": "1.0.0-rc.1",
   "tenant": "1.0.0",
-  "secret-store": "1.0.0-rc.1"
+  "secret-store": "1.0.0"
 }

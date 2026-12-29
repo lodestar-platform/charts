@@ -3,7 +3,7 @@ name: secret-store
 description: The connection of a namespace to its secret store, which is Google
   Secret Manager, OpenBao or Infisical.
 type: application
-version: 1.0.0-rc.1
+version: 1.0.0
 home: https://github.com/lodestar-platform/charts/tree/main/secret-store
 sources:
   - https://github.com/lodestar-platform/charts
