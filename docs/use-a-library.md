@@ -85,8 +85,8 @@ postgresql:
 ```
 
 With this example the store holds three secrets: `my-service-db-password`, `my-service-db-user` and
-`my-service-stats-pass`. The database runs in a namespace of its own, the app's name for it with `-db` at the end, and
-needs a SecretStore of the same name there too.
+`my-service-stats-pass`. The database runs in a namespace of its own: the app's namespace with `-db`
+at the end. It needs a SecretStore of the same name there too.
 
 Look at the result before you commit. The list must not be empty:
 
