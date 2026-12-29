@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0](https://github.com/lodestar-platform/charts/compare/tenant-v1.0.0-rc.1...tenant-v1.0.0) (2026-12-28)
+
+
+### Features
+
+* release the three charts as 1.0.0 ([#16](https://github.com/lodestar-platform/charts/issues/16)) ([37ad14e](https://github.com/lodestar-platform/charts/commit/37ad14e6b9c2b3825c451d809217f7c2e977ccbf))
+
 ## 1.0.0-rc.1 (2026-12-28)
 
 
