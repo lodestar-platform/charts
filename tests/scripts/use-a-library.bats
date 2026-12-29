@@ -23,23 +23,23 @@ setup() {
 @test "the guide's example renders a backend, its database and no frontend" {
   [ -s "${APP}/values.yaml" ]
   run --separate-stderr "${HELM}" template my-service "${APP}"
-  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
-  kinds="$(yq -N -r '.kind + "/" + .metadata.name' <<<"$output")"
-  echo "$kinds"
-  [ "$(grep -c '^Deployment/' <<<"$kinds")" -eq 1 ]
-  [ "$(grep -c '^StatefulSet/' <<<"$kinds")" -eq 1 ]
-  [ "$(grep -c '^NetworkPolicy/' <<<"$kinds")" -ge 1 ]
-  [ "$(grep -c '^ExternalSecret/' <<<"$kinds")" -ge 1 ]
+  [ "${status}" -eq 0 ] || { echo "${stderr}"; false; }
+  kinds="$(yq -N -r '.kind + "/" + .metadata.name' <<<"${output}")"
+  echo "${kinds}"
+  [ "$(grep -c '^Deployment/' <<<"${kinds}")" -eq 1 ]
+  [ "$(grep -c '^StatefulSet/' <<<"${kinds}")" -eq 1 ]
+  [ "$(grep -c '^NetworkPolicy/' <<<"${kinds}")" -ge 1 ]
+  [ "$(grep -c '^ExternalSecret/' <<<"${kinds}")" -ge 1 ]
   # the names the guide lists, and no password in a Secret of the chart
-  keys="$(yq -N -r 'select(.kind == "ExternalSecret") | .spec.data[].remoteRef.key' <<<"$output" | sort -u | tr '\n' ' ')"
-  [ "$keys" = "my-service-db-password my-service-db-user my-service-stats-pass " ]
-  [ "$(yq -N -r 'select(.kind == "Secret") | (.stringData // .data) | keys | .[]' <<<"$output" | sort | tr '\n' ' ')" = "database username " ]
-  grep -q 'ghcr.io/you/my-service-backend:0.1.0' <<<"$output"
+  keys="$(yq -N -r 'select(.kind == "ExternalSecret") | .spec.data[].remoteRef.key' <<<"${output}" | sort -u | tr '\n' ' ')"
+  [ "${keys}" = "my-service-db-password my-service-db-user my-service-stats-pass " ]
+  [ "$(yq -N -r 'select(.kind == "Secret") | (.stringData // .data) | keys | .[]' <<<"${output}" | sort | tr '\n' ' ')" = "database username " ]
+  grep -q 'ghcr.io/you/my-service-backend:0.1.0' <<<"${output}"
 }
 
 @test "without the line of the guide the library renders nothing, as the guide says" {
   rm "${APP}/templates/app.yaml"
   run --separate-stderr "${HELM}" template my-service "${APP}"
-  [ "$status" -eq 0 ]
-  [ -z "$(yq -N -r '.kind // ""' <<<"$output" | tr -d '[:space:]')" ]
+  [ "${status}" -eq 0 ]
+  [ -z "$(yq -N -r '.kind // ""' <<<"${output}" | tr -d '[:space:]')" ]
 }
