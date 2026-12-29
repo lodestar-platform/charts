@@ -3,7 +3,11 @@
 Your project's chart takes a library by an exact version. The package of the library is committed in your repository.
 Your CI checks its signature before anything renders or scans the chart.
 
-In the commands, replace `1.2.3` with the version you take: see the [changelog](../app-lib/CHANGELOG.md).
+In the commands, replace `1.2.3` with the version you take: see the [changelog](../app-lib/CHANGELOG.md). `charts/app` is
+your chart's folder.
+
+You need the shared CI of `pipelines` at 1.4.0 or later: an older one does not know the setting of pull request 1.
+Update it first, in a pull request of its own.
 
 ## The first use takes two pull requests
 
@@ -36,6 +40,75 @@ Then fetch the package, and commit `Chart.yaml`, `Chart.lock` and `charts/app-li
 helm dependency update charts/app
 git add charts/app/Chart.yaml charts/app/Chart.lock charts/app/charts/app-lib-1.2.3.tgz
 ```
+
+The dependency alone renders nothing. Two files of the same pull request switch the library on.
+
+**`charts/app/templates/app.yaml`** is one line, and renders every object of the library:
+
+```yaml
+{{ include "app-lib.all" . }}
+```
+
+**`charts/app/values.yaml`** says what only your project can know. This is the smallest example that works: a backend with
+its own PostgreSQL in the cluster, no frontend, and passwords from External Secrets. Everything else has a default in the library's
+[`values.yaml`](../app-lib/values.yaml); you set a key only to change it. A test of this repository renders this example.
+
+<!-- example:values -->
+```yaml
+environment: dev
+frontend:
+  kind: none
+images:
+  backend:
+    repository: ghcr.io/you/my-service-backend
+    tag: "0.1.0" # a real deploy sets the digest
+edge:
+  hosts:
+    root: my-service.example.com
+resources:
+  backend: {requests: {cpu: 200m, memory: 512Mi}}
+  migration: {requests: {cpu: 100m, memory: 256Mi}}
+  postgresql: {requests: {cpu: 250m, memory: 512Mi}}
+  pgBackup: {requests: {cpu: 100m, memory: 256Mi}}
+config:
+  DB_NAME: my_service
+secrets:
+  dbUser: my_service
+  externalSecret:
+    enabled: true
+    secretStoreRef: {name: my-secret-store} # your SecretStore: the passwords come from it
+    remoteKeyTemplate: "my-service-{key}" # how a secret is called in the store
+postgresql:
+  image: {repository: postgres, tag: 16-alpine}
+  clientImage: {repository: postgres, tag: 16-alpine}
+  auth: {user: my_service, database: my_service}
+```
+
+With this example the store holds three secrets: `my-service-db-password`, `my-service-db-user` and
+`my-service-stats-pass`. The database runs in a namespace of its own, the app's name for it with `-db` at the end, and
+needs a SecretStore of the same name there too.
+
+Look at the result before you commit. The list must not be empty:
+
+```bash
+helm template my-service charts/app | grep '^kind:' | sort | uniq -c
+```
+
+### If your chart has templates already
+
+The library brings its own Deployments, Services, ConfigMaps, network policies and more:
+[the list](../app-lib/README.md#what-it-renders). Remove your template of an object that the library renders, and keep the
+others beside `app.yaml`. Two objects with the same kind and name make the install fail.
+
+**Is the chart installed somewhere?** Then compare the renders before and after for every environment, names and
+`selector` first. Kubernetes cannot change the selector of a live Deployment or StatefulSet, and a renamed StatefulSet
+starts with an empty volume. If they differ, plan the move as a migration with a backup, not as an upgrade.
+
+### Check your values against the library's schema
+
+The package holds `values.full.schema.json`, the schema of the merged values. Helm does not read it by itself:
+[The full schema](../app-lib/README.md#the-full-schema) says how a project uses it. A project made from
+`fullstack_template` has this built in (`make chart-refresh`).
 
 ## What the check refuses
 
