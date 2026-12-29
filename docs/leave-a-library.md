@@ -8,6 +8,27 @@ First try the other ways: [Use a chart library](use-a-library.md#when-the-librar
 Run every command in the root of your project's repository, in one terminal. `charts/app` is your chart's folder.
 `yq` must be on your `PATH`.
 
+## Before you start: let the scan pass
+
+The library brings scan exceptions of its own (`checkov:skip`), which the shared CI accepts from the signed package only.
+Once copied, they are yours, and a pull request may not add an exception. In the profiles `standard` and `production` the
+gate `iac-scan` would block step 5. In `lite` it only warns, and you can skip this section.
+
+In a pull request of its own, write a short decision record that says why you leave the library, and add this to
+`.github/gate-overrides.yaml`. Use your team, a date about two weeks ahead, and the path of your record:
+
+```yaml
+- gate: iac-scan
+  context: pull_request
+  mode: advisory
+  reason: The pull request that copies app-lib into the chart brings the library's scan exceptions.
+  owner: <your team>
+  expires: <YYYY-MM-DD>
+  adr: <docs/adr/NNNN-leave-app-lib.md>
+```
+
+Merge it before you go on. Until you remove it, this scan blocks no pull request, so do steps 1 to 5 soon.
+
 ## 1. Render what you have now
 
 Do this for every environment. Use the release name, namespace and `-f` files of your deploy. Do not pass files that
@@ -101,5 +122,7 @@ Then remove the renders: `rm -r "${out}" "${lib}"`.
 1. A project made from `fullstack_template`: `make ci-chart-tests` has checks that expect the library's package
    (`thin chart`, `generated values schema`, `merged values`, in `scripts/ci/tasks.sh`). Remove those three lines of
    `task_chart_tests`. `make chart-refresh` no longer applies; keep `values.schema.json` and edit it by hand.
-2. Commit `charts/app` with `git add -A charts/app`, open the pull request and deploy as for any change.
-3. After the merge, remove the `app-lib` line from `chart.libraries` in `project.yaml`, in a second pull request.
+2. Commit `charts/app` with `git add -A charts/app`, and open the pull request. `iac-scan` is red and names the copied
+   files; it stops before it scans the chart. Every other check must be green. Merge and deploy as for any change.
+3. Right after the merge, open another pull request. Remove the override, and the `app-lib` line from `chart.libraries` in
+   `project.yaml`. Now `iac-scan` blocks again and scans the whole chart: it must be green.
