@@ -33,6 +33,16 @@ images:
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 ```
 
+The library's workloads have a CPU request and no CPU limit, by design: a limit only slows a container down. Kubescape
+asks for one, so say in `infra/security/config.yaml` that your project accepts this. It too counts from the base branch:
+
+```yaml
+exceptions:
+  kubescape:
+    - id: C-0270
+      reason: no CPU limit by design, a limit only throttles
+```
+
 Merge it.
 
 ### Pull request 2: add the dependency
