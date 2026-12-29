@@ -6,7 +6,7 @@ Your CI checks its signature before anything renders or scans the chart.
 In the commands, replace `1.2.3` with the version you take: see the [changelog](../app-lib/CHANGELOG.md). `charts/app` is
 your chart's folder.
 
-You need the shared CI of `pipelines` at 1.4.0 or later: an older one does not know the setting of pull request 1.
+You need the shared CI of `pipelines` at 1.4.3 or later: an older one refuses the scan exceptions that the library brings.
 Update it first, in a pull request of its own.
 
 ## The first use takes two pull requests
@@ -21,6 +21,26 @@ Add the library to `project.yaml`:
 chart:
   libraries:
     - {name: app-lib, repository: "oci://ghcr.io/lodestar-platform/charts", source: lodestar-platform/charts}
+```
+
+Your deploy sets the digest of your own image, but CI renders the chart without a deploy. Give it a placeholder in
+`charts/app/ci/identity.yaml`. CI reads this file from the base branch, so it belongs in this pull request:
+
+<!-- example:identity -->
+```yaml
+images:
+  backend:
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+```
+
+The library's workloads have a CPU request and no CPU limit, by design: a limit only slows a container down. Kubescape
+asks for one, so say in `infra/security/config.yaml` that your project accepts this. It too counts from the base branch:
+
+```yaml
+exceptions:
+  kubescape:
+    - id: C-0270
+      reason: no CPU limit by design, a limit only throttles
 ```
 
 Merge it.
@@ -61,7 +81,7 @@ frontend:
 images:
   backend:
     repository: ghcr.io/you/my-service-backend
-    tag: "0.1.0" # a real deploy sets the digest
+    tag: "0.1.0" # the deploy sets the digest
 edge:
   hosts:
     root: my-service.example.com
@@ -79,8 +99,11 @@ secrets:
     secretStoreRef: {name: my-secret-store} # your SecretStore: the passwords come from it
     remoteKeyTemplate: "my-service-{key}" # how a secret is called in the store
 postgresql:
-  image: {repository: postgres, tag: 16-alpine}
-  clientImage: {repository: postgres, tag: 16-alpine}
+  image: &postgres # pin it: take the digest of the version you use
+    repository: postgres
+    tag: 16-alpine
+    digest: sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+  clientImage: *postgres
   auth: {user: my_service, database: my_service}
 ```
 
