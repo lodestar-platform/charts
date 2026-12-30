@@ -21,6 +21,7 @@ installed as it is, with your values.
 - [A red upgrade diff](docs/upgrade-diff.md): what each message means and what to do.
 - [Leave a library](docs/leave-a-library.md): how a project copies `app-lib` into its own chart.
 - [Release a chart](docs/releases.md): versions, tags and the release.
+- [AGENTS.md](AGENTS.md): what a coding agent needs here.
 
 ## Work on the charts
 
