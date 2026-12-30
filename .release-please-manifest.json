@@ -1,6 +1,6 @@
 {
   "app-lib": "1.0.1",
   "tenant": "1.1.0",
-  "secret-store": "1.0.0",
+  "secret-store": "1.1.0",
   "deletion-guard": "0.0.0"
 }
