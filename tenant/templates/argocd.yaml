@@ -89,8 +89,8 @@ spec:
     - {group: rbac.authorization.k8s.io, kind: Role}
     - {group: rbac.authorization.k8s.io, kind: RoleBinding}
 ---
-# The app: what app-lib renders into its namespaces. No NetworkPolicy, quota, limit, Namespace, Role, binding or
-# cluster-wide kind (tenant/README.md says why each kind is here).
+# The app: what app-lib renders into its namespaces. No quota, limit, Namespace, Role, binding or cluster-wide kind
+# (tenant/README.md says why each kind is here).
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -122,7 +122,7 @@ spec:
   (dict "group" "monitoring.coreos.com" "kinds" (list "PrometheusRule" "ServiceMonitor"))
   (dict "group" "monitoring.googleapis.com" "kinds" (list "PodMonitoring" "Rules"))
   (dict "group" "networking.gke.io" "kinds" (list "GCPBackendPolicy" "HealthCheckPolicy"))
-  (dict "group" "networking.k8s.io" "kinds" (list "Ingress"))
+  (dict "group" "networking.k8s.io" "kinds" (list "Ingress" "NetworkPolicy"))
   (dict "group" "policy" "kinds" (list "PodDisruptionBudget")) }}
 {{- $group := .group }}
 {{- range .kinds }}

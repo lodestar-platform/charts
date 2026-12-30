@@ -225,10 +225,26 @@ component() {
   echo "chart-tests: passed with Helm ${major}"
 }
 
+# Each kind that app-lib renders is one that the app's project allows, or Argo CD refuses the app's whole sync.
+app_kinds() {
+  local allowed held missing
+  # Refused on purpose: namespaces.create and rbac.create stay off for a tenant, and ClusterRules is cluster-wide.
+  local refused=$'/Namespace\nmonitoring.googleapis.com/ClusterRules\nrbac.authorization.k8s.io/Role\nrbac.authorization.k8s.io/RoleBinding'
+  allowed="$(yq -N 'select(.kind == "AppProject" and .metadata.name != "*-base") | .spec.namespaceResourceWhitelist[] | .group + "/" + .kind' \
+    tests/tenant/reference/own-projects.render | LC_ALL=C sort -u)"
+  held="$(for file in tests/reference/*.render; do yq -N 'select(.kind != null) | .apiVersion + "/" + .kind' "${file}"; done |
+    sed -E 's#^(.*)/[^/]*/([^/]*)$#\1/\2#; s#^v1/#/#' | LC_ALL=C sort -u)"
+  [[ "$(wc -l <<<"${held}")" -gt 10 ]] || fail "tenant: no kinds of app-lib were read"
+  missing="$(LC_ALL=C comm -13 <(echo "${allowed}") <(echo "${held}"))"
+  [[ "${missing}" == "${refused}" ]] || fail "tenant: of app-lib's kinds the app's project refuses: ${missing//$'\n'/, }; meant are: ${refused//$'\n'/, }"
+  echo "chart-tests: tenant: the app's project allows $(($(wc -l <<<"${held}") - 4)) kinds of app-lib and refuses the 4 meant ones"
+}
+
 case "${chart_name}" in
   app-lib) ;;
   tenant | secret-store | deletion-guard)
     component
+    [[ "${chart_name}" != tenant ]] || app_kinds
     exit
     ;;
   *) fail "no tests for the chart ${chart_name}" ;;
