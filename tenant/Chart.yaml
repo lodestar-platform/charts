@@ -3,7 +3,7 @@ name: tenant
 description: Namespaces, quota, LimitRange, network policy and the deployer's
   RBAC for one environment of one release.
 type: application
-version: 1.0.0
+version: 1.1.0
 home: https://github.com/lodestar-platform/charts/tree/main/tenant
 sources:
   - https://github.com/lodestar-platform/charts
