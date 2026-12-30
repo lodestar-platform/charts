@@ -1,0 +1,34 @@
+{{- if .Values.operator.tokenRole }}
+{{- if eq (toString .Values.kind) "infisical" }}
+{{- fail "operator.tokenRole has no use with kind infisical: that store logs in with a Secret, not with a ServiceAccount" }}
+{{- end }}
+# The operator logs in to the store with a short-lived token of this namespace's ServiceAccount external-secrets. This
+# lets it create that one token, so that it needs no right over the tokens of every ServiceAccount in the cluster
+# (rbac.serviceAccountTokenCreate: false in the operator's own chart).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: external-secrets-token
+  annotations:
+    checkov.io/skip1: CKV_K8S_21=The namespace comes from kubectl apply -n, not from the file
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts/token]
+    resourceNames: [external-secrets]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: external-secrets-token
+  annotations:
+    checkov.io/skip1: CKV_K8S_21=The namespace comes from kubectl apply -n, not from the file
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: external-secrets-token
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.operator.serviceAccount | quote }}
+    namespace: {{ .Values.operator.namespace | quote }}
+{{- end }}

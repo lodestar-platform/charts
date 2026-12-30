@@ -200,7 +200,8 @@ done <tests/tenant/reference/refused.tsv
 # secret-store: the source's store files are the reference, as they are.
 stores="${source}/deploy/external-secrets"
 mkdir -p secret-store/ci/crds/external-secrets.io tests/secret-store/reference
-rm -f tests/secret-store/reference/*.render
+# own-*: what the source does not have, as for tenant.
+find tests/secret-store/reference -name '*.render' ! -name 'own-*' -delete
 (
   cd "${stores}"
   export LC_ALL=C

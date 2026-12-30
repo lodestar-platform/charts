@@ -7,3 +7,7 @@ empty-role	openbao.role=	role	chart
 server-without-scheme	openbao.server=bao.example.test	server	chart
 ca-without-switch	openbao.ca.enabled=null	enabled	chart
 secrets-path	infisical.secretsPath=svc	secretsPath	chart
+token-role-infisical	kind=infisical,operator.tokenRole=true	operator.tokenRole has no use with kind infisical	chart
+token-role-text	operator.tokenRole=yes	tokenRole	chart
+empty-operator	operator.serviceAccount=	serviceAccount	chart
+namespace-form	operator.namespace=Not_A_Name	namespace	chart

@@ -1,0 +1,4 @@
+operator:
+  tokenRole: true
+  serviceAccount: eso
+  namespace: platform-secrets

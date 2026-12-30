@@ -34,6 +34,19 @@ helm upgrade --install secret-store ./secret-store --namespace my-service-dev --
 - Another `kind` in an upgrade removes the old store and adds the new one.
 - A store that was applied by hand before must be deleted first, or Helm refuses to take it over.
 
+## Limit the operator to this one account
+
+For `secret-manager` and `openbao` the operator logs in with a token of the ServiceAccount `external-secrets` of the
+store's namespace. Its own chart lets it create tokens of **every** ServiceAccount in the cluster, which is as much as
+all of them may do together. Two switches take that away:
+
+1. `operator.tokenRole: true` here, in every namespace with a store: a Role for the tokens of that one account.
+2. `rbac.serviceAccountTokenCreate: false` in the values of the operator's own chart.
+
+Do them in this order. After the second step a store without the Role gets no new secret values; the Secrets that exist
+already stay. `operator.serviceAccount` and `operator.namespace` name the operator's own account, `external-secrets` in the namespace
+`external-secrets` by default. `infisical` needs no token, and the switch is refused there.
+
 ## Test
 
 ```bash
