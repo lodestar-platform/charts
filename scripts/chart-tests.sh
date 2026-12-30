@@ -3,7 +3,9 @@
 #
 # tenant and secret-store are installed as they are: for every row of tests/<chart>/reference/renders.tsv the chart
 # renders the same objects as the source did (scripts/from-source.sh), alone and as the dependency of another chart, and
-# each row of refused.tsv is refused.
+# each row of refused.tsv is refused. tenant's rows own-* hold what the source does not have: their references are the
+# chart's own renders, written again with helm template after a meant change. Its projects are proved on kind
+# (scripts/tenant-kind.sh).
 #
 # app-lib is a library. A library renders only inside a chart that uses it, so
 # each test chart is put together in a temporary folder with the library below its charts/: a committed dependency
@@ -108,6 +110,11 @@ differs() {
   eval "${RENDER_COMPARE} \"\$1\" \"\${render}\"" 2>&1
 }
 
+# equal REFERENCE RENDER: fails and says why, unless the render holds the objects of the reference.
+equal() {
+  eval "${RENDER_COMPARE} \"\$1\" \"\$2\"" 2>&1
+}
+
 # refuses_marks REFERENCE RENDER: a changed copy of a good render of tenant turns differs red, for the reason given.
 refuses_marks() {
   local reference="$1" render="$2" edit want out count=0
@@ -179,13 +186,16 @@ component() {
     reference="${tests}/reference/${name}.render"
     [[ "${major}" != v3.* || ! -f "${tests}/reference/${name}.helm3.render" ]] || reference="${tests}/reference/${name}.helm3.render"
     [[ -s "${reference}" ]] || fail "${name}: ${reference} is missing or empty"
-    out="$(differs "${reference}" "${tmp}/${name}")" || fail "${name}: not the source's objects: ${out}"
+    # A row own-* shows what the source does not have: its reference is the chart's own render, taken as it is.
+    check=differs
+    [[ "${name}" != own-* ]] || check=equal
+    out="$("${check}" "${reference}" "${tmp}/${name}")" || fail "${name}: not the reference's objects: ${out}"
     [[ "${chart_name}" != tenant || -s "${tmp}/changed" ]] || refuses_marks "${reference}" "${tmp}/${name}"
     below "${tmp}/below-${name}" "${paths[@]}" >"${tmp}/${name}" || fail "${name}: the chart does not render below another chart"
-    out="$(differs "${reference}" "${tmp}/${name}")" || fail "${name}, below another chart: ${out}"
+    out="$("${check}" "${reference}" "${tmp}/${name}")" || fail "${name}, below another chart: ${out}"
     count="$(grep -c '^kind:' "${reference}")"
     objects=$((objects + count))
-    echo "chart-tests: ${dir}, ${name}: ${count} objects of the source, no difference"
+    echo "chart-tests: ${dir}, ${name}: ${count} objects of the reference, no difference"
   done <<<"${rows}"
   for file in "${dir}"/templates/*.yaml; do
     [[ "${file##*/}" == validate.yaml ]] || grep -qx "# Source: ${dir}/templates/${file##*/}" "${tmp}/rendered" ||

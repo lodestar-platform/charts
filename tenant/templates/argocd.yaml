@@ -1,0 +1,154 @@
+{{/*
+   Argo CD's two projects and two Applications for the tenant, only with argocd.enabled. A project has one list of
+   keys, so there are two: the base objects (this chart's namespaces, quotas, network policy and rights) take the
+   platform's keys, the app takes its own. Nothing here can be widened by a value: the namespaces are
+   <release>-<environment> and that with -db, each project reads one repository, and the kinds are written below.
+   No finalizer: deleting an Application leaves what it deployed.
+*/}}
+{{- if .Values.argocd.enabled }}
+{{- $platform := .Values.argocd.platform }}
+{{- $app := .Values.argocd.app }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" (toString .Values.release)) }}
+{{- fail "argocd: release must be a name of lower-case letters, digits and dashes" }}
+{{- end }}
+{{- if not (has (toString .Values.environment) (list "dev" "qa" "prod" "preview" "local")) }}
+{{- fail "argocd: environment must be dev, qa, prod, preview or local" }}
+{{- end }}
+{{- if .Values.namespace }}
+{{- fail "argocd: namespace must stay empty, the projects are for <release>-<environment>" }}
+{{- end }}
+{{- if ne (toString .Values.dbSuffix) "db" }}
+{{- fail "argocd: dbSuffix must be db" }}
+{{- end }}
+{{- if gt (len (include "bootstrap.dbNamespace" .)) 63 }}
+{{- fail "argocd: the database namespace's name is longer than 63 characters" }}
+{{- end }}
+{{- if not $platform.keys }}
+{{- fail "argocd.platform.keys is empty: the project would accept no commit" }}
+{{- end }}
+{{- if not $app.keys }}
+{{- fail "argocd.app.keys is empty: the project would accept no commit" }}
+{{- end }}
+{{- range $app.keys }}
+{{- if has . $platform.keys }}
+{{- fail "argocd: a key is in both argocd.platform.keys and argocd.app.keys" }}
+{{- end }}
+{{- end }}
+{{- $platformRepo := required "argocd.platform.repoURL is required" $platform.repoURL }}
+{{- $appRepo := required "argocd.app.repoURL is required" $app.repoURL }}
+{{- $appPath := required "argocd.app.path is required" $app.path }}
+{{- $namespace := include "bootstrap.appNamespace" . }}
+{{- $namespaces := include "bootstrap.namespaces" . | fromJsonArray }}
+{{- $base := printf "%s-base" $namespace }}
+---
+# The base objects. No cluster-wide kind but the tenant's own Namespaces, by name.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $base }}
+  namespace: argocd
+  labels:
+{{- include "bootstrap.labels" . | nindent 4 }}
+{{- if .Values.protected }}
+{{- include "bootstrap.protected" . | nindent 4 }}
+{{- end }}
+spec:
+  description: The namespaces, limits, network rules and rights of {{ $namespace }}
+  sourceRepos: [{{ $platformRepo | quote }}]
+  sourceIntegrity: {git: {policies: [{repos: [{url: "*"}], gpg: {mode: head, keys: {{ toJson $platform.keys }}}}]}}
+  destinations:
+{{- range $namespaces }}
+    - {server: https://kubernetes.default.svc, namespace: {{ .name }}}
+{{- end }}
+  clusterResourceWhitelist:
+{{- range $namespaces }}
+    - {group: "", kind: Namespace, name: {{ .name }}}
+{{- end }}
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: LimitRange}
+    - {group: "", kind: ResourceQuota}
+    - {group: "", kind: ServiceAccount}
+    - {group: external-secrets.io, kind: SecretStore}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
+    - {group: rbac.authorization.k8s.io, kind: Role}
+    - {group: rbac.authorization.k8s.io, kind: RoleBinding}
+---
+# The app: what app-lib renders into its namespaces. No NetworkPolicy, quota, limit, Namespace, Role, binding or
+# cluster-wide kind (tenant/README.md says why each kind is here).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $namespace }}
+  namespace: argocd
+  labels:
+{{- include "bootstrap.labels" . | nindent 4 }}
+{{- if .Values.protected }}
+{{- include "bootstrap.protected" . | nindent 4 }}
+{{- end }}
+spec:
+  description: The app of {{ $namespace }}
+  sourceRepos: [{{ $appRepo | quote }}]
+  sourceIntegrity: {git: {policies: [{repos: [{url: "*"}], gpg: {mode: head, keys: {{ toJson $app.keys }}}}]}}
+  destinations:
+{{- range $namespaces }}
+    - {server: https://kubernetes.default.svc, namespace: {{ .name }}}
+{{- end }}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: PersistentVolumeClaim}
+    - {group: "", kind: Secret}
+    - {group: "", kind: Service}
+    - {group: "", kind: ServiceAccount}
+    - {group: apps, kind: Deployment}
+    - {group: apps, kind: StatefulSet}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: batch, kind: CronJob}
+    - {group: batch, kind: Job}
+    - {group: external-secrets.io, kind: ExternalSecret}
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute}
+    - {group: monitoring.coreos.com, kind: PrometheusRule}
+    - {group: monitoring.coreos.com, kind: ServiceMonitor}
+    - {group: monitoring.googleapis.com, kind: PodMonitoring}
+    - {group: monitoring.googleapis.com, kind: Rules}
+    - {group: networking.gke.io, kind: GCPBackendPolicy}
+    - {group: networking.gke.io, kind: HealthCheckPolicy}
+    - {group: networking.k8s.io, kind: Ingress}
+    - {group: policy, kind: PodDisruptionBudget}
+{{- $apps := list
+  (dict "name" $base "project" $base "source" (dict "repoURL" $platformRepo "targetRevision" "platform" "path" (printf "tenants/%s" $namespace)))
+  (dict "name" $namespace "project" $namespace "source" (dict "repoURL" $appRepo "targetRevision" $app.revision "path" $appPath
+    "helm" (dict "releaseName" .Values.release "valueFiles" $app.valueFiles))) }}
+{{- range $apps }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ .name }}
+  namespace: argocd
+  labels:
+{{- include "bootstrap.labels" $ | nindent 4 }}
+{{- if $.Values.protected }}
+{{- include "bootstrap.protected" $ | nindent 4 }}
+{{- end }}
+spec:
+  project: {{ .project }}
+  source:
+{{- toYaml .source | nindent 4 }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ $namespace }}
+  syncPolicy:
+    automated: {enabled: true, prune: true, selfHeal: true, allowEmpty: false}
+    syncOptions:
+      - ServerSideApply=true
+      # an object that left Git is deleted only after a confirmation
+      - Prune=confirm
+      # two Applications never own one object
+      - FailOnSharedResource=true
+    retry:
+      limit: 3
+      backoff: {duration: 30s, factor: 2, maxDuration: 5m}
+{{- end }}
+{{- end }}

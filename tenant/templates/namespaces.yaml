@@ -14,6 +14,9 @@ metadata:
     helm.sh/resource-policy: keep
   labels:
 {{- include "bootstrap.labels" $ | nindent 4 }}
+{{- if $.Values.protected }}
+{{- include "bootstrap.protected" $ | nindent 4 }}
+{{- end }}
     tier: {{ if eq .role "app" }}{{ $.Values.appTier }}{{ else }}db{{ end }}
 {{- if eq .role "db" }}
     component: database

@@ -1,0 +1,21 @@
+{{/*
+   The CA of OpenBao's certificate, where a SecretStore of the namespace reads it (the chart secret-store). Only
+   with openbaoCA. It is part of the base objects, so it lives and goes with the namespace.
+*/}}
+{{- with .Values.openbaoCA }}
+{{- if or (not (contains "-----BEGIN CERTIFICATE-----" .)) (contains "PRIVATE KEY" .) }}
+{{- fail "openbaoCA must be a certificate in PEM form, and never a key" }}
+{{- end }}
+{{- range (include "bootstrap.namespaces" $ | fromJsonArray) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openbao-ca
+  namespace: {{ .name }}
+  labels:
+{{- include "bootstrap.labels" $ | nindent 4 }}
+data:
+  ca.crt: {{ $.Values.openbaoCA | quote }}
+{{- end }}
+{{- end }}
