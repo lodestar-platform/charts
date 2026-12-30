@@ -38,7 +38,7 @@ helm upgrade --install secret-store ./secret-store --namespace my-service-dev --
 
 For `secret-manager` and `openbao` the operator logs in with a token of the ServiceAccount `external-secrets` of the
 store's namespace. Its own chart lets it create tokens of **every** ServiceAccount in the cluster, which is as much as
-all of them may do together. Two switches take that away:
+all of them may do together. Two switches take this right away:
 
 1. `operator.tokenRole: true` here, in every namespace with a store: a Role for the tokens of that one account.
 2. `rbac.serviceAccountTokenCreate: false` in the values of the operator's own chart.
@@ -46,6 +46,10 @@ all of them may do together. Two switches take that away:
 Do them in this order. After the second step a store without the Role gets no new secret values; the Secrets that exist
 already stay. `operator.serviceAccount` and `operator.namespace` name the operator's own account, `external-secrets` in the namespace
 `external-secrets` by default. `infisical` needs no token, and the switch is refused there.
+
+This closes the direct way only. The operator still writes and reads Secrets in every namespace, and Kubernetes puts a
+token into a Secret of the type `kubernetes.io/service-account-token`. To close that way too, refuse new Secrets of this
+type in the cluster, for example with a ValidatingAdmissionPolicy.
 
 ## Test
 
