@@ -1,0 +1,3 @@
+# Name and values files of each render. These references are the chart's own: write them again after a meant change.
+identity	deletion-guard/ci/identity.yaml
+switches	deletion-guard/ci/identity.yaml deletion-guard/ci/switches-values.yaml

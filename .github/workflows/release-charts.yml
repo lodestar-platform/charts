@@ -9,6 +9,7 @@ on:
       - "app-lib-v[0-9]*"
       - "tenant-v[0-9]*"
       - "secret-store-v[0-9]*"
+      - "deletion-guard-v[0-9]*"
 
 permissions: {}
 

@@ -1,0 +1,10 @@
+apiVersion: v2
+name: deletion-guard
+description: Admission policies that refuse the deletion of protected objects without an approval, and a job that ends
+  approvals.
+type: application
+version: 0.0.0
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/lodestar-platform/charts/tree/main/deletion-guard
+sources:
+  - https://github.com/lodestar-platform/charts

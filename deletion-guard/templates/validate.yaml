@@ -1,0 +1,3 @@
+{{- if not (or .Values.approvers.users .Values.approvers.groups) }}
+{{- fail "set approvers.users or approvers.groups: without an approver nothing protected can ever be deleted" }}
+{{- end }}

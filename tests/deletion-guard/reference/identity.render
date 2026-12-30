@@ -1,0 +1,431 @@
+---
+# Source: deletion-guard/templates/job.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: svc
+  namespace: app
+  labels:
+    app.kubernetes.io/name: deletion-guard
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: admission
+    app.kubernetes.io/managed-by: Helm
+automountServiceAccountToken: false
+---
+# Source: deletion-guard/templates/job.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: svc
+  labels:
+    app.kubernetes.io/name: deletion-guard
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: admission
+    app.kubernetes.io/managed-by: Helm
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: [get, list, patch]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: [get, list, patch]
+  - apiGroups: ["apiextensions.k8s.io"]
+    resources: ["customresourcedefinitions"]
+    verbs: [get, list, patch]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: [get, list, patch]
+  - apiGroups: ["apps"]
+    resources: ["statefulsets"]
+    verbs: [get, list, patch]
+  - apiGroups: ["argoproj.io"]
+    resources: ["applications"]
+    verbs: [get, list, patch]
+  - apiGroups: ["argoproj.io"]
+    resources: ["appprojects"]
+    verbs: [get, list, patch]
+---
+# Source: deletion-guard/templates/job.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: svc
+  labels:
+    app.kubernetes.io/name: deletion-guard
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: admission
+    app.kubernetes.io/managed-by: Helm
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: svc
+subjects:
+  - kind: ServiceAccount
+    name: svc
+    namespace: app
+---
+# Source: deletion-guard/templates/job.yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: svc
+  namespace: app
+  labels:
+    app.kubernetes.io/name: deletion-guard
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: admission
+    app.kubernetes.io/managed-by: Helm
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 200
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 240
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: deletion-guard
+            app.kubernetes.io/instance: svc
+            app.kubernetes.io/component: admission
+            app.kubernetes.io/managed-by: Helm
+        spec:
+          serviceAccountName: svc
+          automountServiceAccountToken: true
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: approvals
+              image: "curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40"
+              command: [/bin/sh, -c]
+              args:
+                - |
+                  #!/bin/sh
+                  # Takes back every approval that is older than one hour, or whose time is missing or cannot be read.
+                  # Env: KINDS "group/version/resource ...", DEPLOYMENTS "namespace/name ...", NAMESPACE_LABEL (may be empty).
+                  set -euf
+                  
+                  api=https://kubernetes.default.svc
+                  account=/var/run/secrets/kubernetes.io/serviceaccount
+                  prefix=lodestar-platform.github.io
+                  nl='
+                  '
+                  open=0
+                  taken=0
+                  failed=0
+                  
+                  # call METHOD URL [CURL_ARG...]: prints the body and, on a last line, the HTTP code. The token is not an argument.
+                  call() {
+                    method="$1"
+                    url="$2"
+                    shift 2
+                    printf 'Authorization: Bearer %s' "$(cat "${account}/token")" |
+                      curl -sS --max-time 30 --cacert "${account}/ca.crt" -H @- -X "${method}" "$@" -w '\n%{http_code}' "${api}${url}"
+                  }
+                  
+                  # approvals: of a PartialObjectMetadataList in YAML, a line "namespace|name|time" for each object with an approval
+                  # annotation. The server's YAML has fixed indents; a value that is not on the key's line reads as no time.
+                  approvals() {
+                    awk -v q="'" -v p="${prefix}/" '
+                      function value(line) { sub(/^[^:]*: */, "", line); gsub("^[\"" q "]|[\"" q "]$", "", line); return line }
+                      function flush() { if (found) print ns "|" name "|" at; ns = ""; name = ""; at = ""; found = 0; part = "" }
+                      /^- / { flush() }
+                      /^[a-zA-Z]/ { flush() }
+                      /^    [a-zA-Z]/ { part = $1 }
+                      /^    name: / { name = value($0) }
+                      /^    namespace: / { ns = value($0) }
+                      part == "annotations:" && index($0, "      " p "delete-approved:") == 1 { found = 1 }
+                      part == "annotations:" && index($0, "      " p "delete-approved-at:") == 1 { found = 1; at = value($0) }
+                      END { flush() }'
+                  }
+                  
+                  # expired TIME: true unless TIME is a time of the last hour (5 minutes ahead are the clock's).
+                  expired() {
+                    case "$1" in
+                      [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;;
+                      *) return 0 ;;
+                    esac
+                    then="$(date -u -D '%Y-%m-%dT%H:%M:%SZ' -d "$1" +%s 2>/dev/null)" || return 0
+                    age=$(($(date -u +%s) - then))
+                    [ "${age}" -ge 3600 ] || [ "${age}" -lt -300 ]
+                  }
+                  
+                  # sweep GROUP/VERSION/RESOURCE NAMESPACE QUERY: the approvals of the objects that the list returns.
+                  sweep() {
+                    resource="${1##*/}"
+                    group="${1%%/*}"
+                    version="${1#*/}"
+                    version="${version%/*}"
+                    base="/apis/${group}/${version}"
+                    [ -n "${group}" ] || base="/api/${version}"
+                    scope=""
+                    [ -z "$2" ] || scope="/namespaces/$2"
+                    if ! out="$(call GET "${base}${scope}/${resource}?$3" \
+                      -H 'Accept: application/yaml;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1')"; then
+                      echo "deletion-guard: cannot list ${resource}" >&2
+                      failed=1
+                      return 0
+                    fi
+                    case "${out##*"${nl}"}" in
+                      200) ;;
+                      404) return 0 ;; # the kind is not installed
+                      *)
+                        echo "deletion-guard: cannot list ${resource}: HTTP ${out##*"${nl}"}" >&2
+                        failed=1
+                        return 0
+                        ;;
+                    esac
+                    rows="$(printf '%s\n' "${out%"${nl}"*}" | approvals)"
+                    while IFS='|' read -r ns name at; do
+                      [ -n "${name}" ] || continue
+                      open=$((open + 1))
+                      expired "${at}" || continue
+                      path="${base}/${resource}/${name}"
+                      [ -z "${ns}" ] || path="${base}/namespaces/${ns}/${resource}/${name}"
+                      if code="$(call PATCH "${path}" -o /dev/null -H 'Content-Type: application/merge-patch+json' \
+                        --data "{\"metadata\":{\"annotations\":{\"${prefix}/delete-approved\":null,\"${prefix}/delete-approved-at\":null}}}")" &&
+                        [ "${code##*"${nl}"}" = 200 ]; then
+                        taken=$((taken + 1))
+                        echo "deletion-guard: took back the approval of ${resource} ${ns:+${ns}/}${name}"
+                      else
+                        echo "deletion-guard: cannot take back the approval of ${resource} ${ns:+${ns}/}${name}" >&2
+                        failed=1
+                      fi
+                    done <<ROWS
+                  ${rows}
+                  ROWS
+                  }
+                  
+                  for kind in ${KINDS}; do
+                    sweep "${kind}" "" "labelSelector=${prefix}%2Fprotected"
+                  done
+                  for deployment in ${DEPLOYMENTS}; do
+                    sweep apps/v1/deployments "${deployment%/*}" "fieldSelector=metadata.name%3D${deployment#*/}"
+                  done
+                  if [ -n "${NAMESPACE_LABEL}" ]; then
+                    sweep /v1/namespaces "" "labelSelector=$(printf '%s' "${NAMESPACE_LABEL}" | sed 's|/|%2F|g')"
+                  fi
+                  
+                  [ "${failed}" = 0 ] || exit 1
+                  echo "deletion-guard: run ok, ${open} approvals seen, ${taken} taken back"
+                  
+              env:
+                - name: KINDS
+                  value: "/v1/namespaces /v1/persistentvolumeclaims apiextensions.k8s.io/v1/customresourcedefinitions apps/v1/deployments apps/v1/statefulsets argoproj.io/v1alpha1/applications argoproj.io/v1alpha1/appprojects"
+                - name: DEPLOYMENTS
+                  value: ""
+                - name: NAMESPACE_LABEL
+                  value: ""
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {memory: 128Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+---
+# Source: deletion-guard/templates/approval.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: svc-approval
+  labels:
+    app.kubernetes.io/name: deletion-guard
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: admission
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    objectSelector:
+      matchExpressions:
+        - {key: lodestar-platform.github.io/protected, operator: Exists}
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: ["*", "*/status", "namespaces/finalize"]
+  variables:
+    - name: labels
+      expression: "object != null && has(object.metadata.labels) ? object.metadata.labels : {}"
+    - name: oldLabels
+      expression: "oldObject != null && has(oldObject.metadata.labels) ? oldObject.metadata.labels : {}"
+    - name: annotations
+      expression: "object != null && has(object.metadata.annotations) ? object.metadata.annotations : {}"
+    - name: oldAnnotations
+      expression: "oldObject != null && has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+  validations:
+    
+    - expression: >-
+        !('lodestar-platform.github.io/delete-approved' in variables.annotations)
+        || (!(!('lodestar-platform.github.io/protected' in variables.oldLabels)) && 'lodestar-platform.github.io/delete-approved' in variables.oldAnnotations
+          && variables.oldAnnotations['lodestar-platform.github.io/delete-approved'] == variables.annotations['lodestar-platform.github.io/delete-approved'])
+        || request.userInfo.username in []
+        || (has(request.userInfo.groups) && request.userInfo.groups.exists(g, g in ["platform-admins"]))
+      message: "deletion-guard: only an approver may set lodestar-platform.github.io/delete-approved"
+    - expression: >-
+        !('lodestar-platform.github.io/delete-approved-at' in variables.annotations)
+        || (!(!('lodestar-platform.github.io/protected' in variables.oldLabels)) && 'lodestar-platform.github.io/delete-approved-at' in variables.oldAnnotations
+          && variables.oldAnnotations['lodestar-platform.github.io/delete-approved-at'] == variables.annotations['lodestar-platform.github.io/delete-approved-at'])
+        || request.userInfo.username in []
+        || (has(request.userInfo.groups) && request.userInfo.groups.exists(g, g in ["platform-admins"]))
+      message: "deletion-guard: only an approver may set lodestar-platform.github.io/delete-approved-at"
+    - expression: >-
+        !('lodestar-platform.github.io/delete-approved-at' in variables.annotations)
+        || ('lodestar-platform.github.io/delete-approved-at' in variables.oldAnnotations && variables.oldAnnotations['lodestar-platform.github.io/delete-approved-at'] == variables.annotations['lodestar-platform.github.io/delete-approved-at'])
+        || (variables.annotations['lodestar-platform.github.io/delete-approved-at'].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$')
+          && timestamp(variables.annotations['lodestar-platform.github.io/delete-approved-at']) > timestamp('2000-01-01T00:00:00Z'))
+      message: "deletion-guard: lodestar-platform.github.io/delete-approved-at must be a time in UTC, as 2026-01-31T13:45:00Z"
+    - expression: >-
+        !('lodestar-platform.github.io/delete-approved' in variables.annotations)
+        || ('lodestar-platform.github.io/protected' in variables.oldLabels && 'lodestar-platform.github.io/delete-approved' in variables.oldAnnotations)
+        || (request.resource.group + '/' + request.resource.resource) in ["/namespaces","/persistentvolumeclaims","apiextensions.k8s.io/customresourcedefinitions","apps/deployments","apps/statefulsets","argoproj.io/applications","argoproj.io/appprojects"]
+      message: "deletion-guard: nothing would end an approval on this kind; add it to extraKinds"
+---
+# Source: deletion-guard/templates/job-limit.yaml
+# Rights can't limit a patch to one field, so this policy does: the job may only take the two annotations away.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: svc-job
+  labels:
+    app.kubernetes.io/name: deletion-guard
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: admission
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: ["*/*"]
+  matchConditions:
+    - name: the-job
+      expression: "request.userInfo.username == 'system:serviceaccount:app:svc'"
+  variables:
+    - name: labels
+      expression: "object != null && has(object.metadata.labels) ? object.metadata.labels : {}"
+    - name: oldLabels
+      expression: "oldObject != null && has(oldObject.metadata.labels) ? oldObject.metadata.labels : {}"
+    - name: annotations
+      expression: "object != null && has(object.metadata.annotations) ? object.metadata.annotations : {}"
+    - name: oldAnnotations
+      expression: "oldObject != null && has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+  validations:
+    - expression: "request.operation == 'UPDATE' && (!has(request.subResource) || request.subResource == '')"
+      message: "deletion-guard: the job's account only patches objects"
+    - expression: >-
+        object.all(k, k == 'metadata' || (k in oldObject && object[k] == oldObject[k])) && oldObject.all(k, k in object)
+        && object.metadata.all(k, k in ["annotations","managedFields","generation","resourceVersion"]
+          || (k in oldObject.metadata && object.metadata[k] == oldObject.metadata[k]))
+        && oldObject.metadata.all(k, k in ["annotations","managedFields","generation","resourceVersion"] || k in object.metadata)
+        && variables.annotations.all(k, k in variables.oldAnnotations && variables.annotations[k] == variables.oldAnnotations[k])
+        && variables.oldAnnotations.all(k, k in variables.annotations || k in ["lodestar-platform.github.io/delete-approved","lodestar-platform.github.io/delete-approved-at"])
+      message: "deletion-guard: the job's account may only remove the two approval annotations"
+---
+# Source: deletion-guard/templates/protect.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: svc-protect
+  labels:
+    app.kubernetes.io/name: deletion-guard
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: admission
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    # The selector matches when the old or the new object has the label.
+    objectSelector:
+      matchExpressions:
+        - {key: lodestar-platform.github.io/protected, operator: Exists}
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: [UPDATE, DELETE]
+        resources: ["*", "*/status", "namespaces/finalize"]
+  variables:
+    - name: labels
+      expression: "object != null && has(object.metadata.labels) ? object.metadata.labels : {}"
+    - name: oldLabels
+      expression: "oldObject != null && has(oldObject.metadata.labels) ? oldObject.metadata.labels : {}"
+    - name: annotations
+      expression: "object != null && has(object.metadata.annotations) ? object.metadata.annotations : {}"
+    - name: oldAnnotations
+      expression: "oldObject != null && has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+    - name: approved
+      expression: >-
+        oldObject != null
+        && 'lodestar-platform.github.io/delete-approved' in variables.oldAnnotations
+        && variables.oldAnnotations['lodestar-platform.github.io/delete-approved'] == oldObject.metadata.uid
+        && 'lodestar-platform.github.io/delete-approved-at' in variables.oldAnnotations
+        && variables.oldAnnotations['lodestar-platform.github.io/delete-approved-at'].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$')
+  validations:
+    - expression: "request.operation != 'DELETE' || variables.approved"
+      message: "deletion-guard: this object is protected; to delete it, an approver approves it first (deletion-guard README)"
+    - expression: >-
+        request.operation != 'UPDATE' || !('lodestar-platform.github.io/protected' in variables.oldLabels)
+        || ('lodestar-platform.github.io/protected' in variables.labels && variables.labels['lodestar-platform.github.io/protected'] == variables.oldLabels['lodestar-platform.github.io/protected'])
+        || variables.approved
+      message: "deletion-guard: to remove or change the label lodestar-platform.github.io/protected, an approver approves the object first"
+    - expression: >-
+        request.operation != 'UPDATE' || request.resource.group != 'argoproj.io' || request.resource.resource != 'applications'
+        || !has(object.metadata.finalizers)
+        || object.metadata.finalizers.all(f, !f.startsWith('resources-finalizer.argocd.argoproj.io')
+          || (has(oldObject.metadata.finalizers) && f in oldObject.metadata.finalizers))
+      message: "deletion-guard: a protected Application takes no resources-finalizer, with it a deletion takes every object along"
+---
+# Source: deletion-guard/templates/approval.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: svc-approval
+  labels:
+    app.kubernetes.io/name: deletion-guard
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: admission
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: svc-approval
+  validationActions: [Deny]
+---
+# Source: deletion-guard/templates/job-limit.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: svc-job
+  labels:
+    app.kubernetes.io/name: deletion-guard
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: admission
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: svc-job
+  validationActions: [Deny]
+---
+# Source: deletion-guard/templates/protect.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: svc-protect
+  labels:
+    app.kubernetes.io/name: deletion-guard
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: admission
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: svc-protect
+  validationActions: [Deny]

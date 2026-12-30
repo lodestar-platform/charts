@@ -1,6 +1,6 @@
 # AGENTS.md
 
-The Helm charts `app-lib` (a library), `tenant` and `secret-store`, which projects take as signed OCI packages; change
+The Helm charts `app-lib` (a library), `tenant`, `secret-store` and `deletion-guard`, which projects take as signed OCI packages; change
 them here by pull request. A library is changed in this repository and nowhere else.
 
 ## Where to read
@@ -19,8 +19,8 @@ them here by pull request. A library is changed in this repository and nowhere e
 make tools                          # once: the pinned tools into ./.tools (needs the network)
 export RENDER_COMPARE="python3 -I /path/to/pipelines/scripts/render_compare.py"   # needs PyYAML
 export K8S_OPENAPI_DIR=/path/to/pipelines/.tools/opt   # for app-lib; filled by its `scripts/tools.sh k8s-openapi`
-make ci-chart-tests CHART=app-lib   # one chart: app-lib, tenant or secret-store
-make charts-check                   # helm lint and the chart tests of all three
+make ci-chart-tests CHART=app-lib   # one chart: app-lib, tenant, secret-store or deletion-guard
+make charts-check                   # helm lint and the chart tests of all four
 make check                          # all the checks here; CI runs more
 ```
 
@@ -34,7 +34,7 @@ and `origin/main`.
 - **Treat a change of rendered output as red until you have explained it.** The tests compare every render with the
   objects of the source chart. A meant difference is named in `scripts/chart-tests.sh`; say its version level
   ([compatibility](docs/compatibility.md)).
-- **Give a new refusal (`fail` or `required`) in `tenant` or `secret-store` a row in `refused.tsv`.**
+- **Give a new refusal (`fail` or `required`) in `tenant`, `secret-store` or `deletion-guard` a row in `refused.tsv`.**
 - **Keep test chart templates as `*.tmpl`** in `tests/fixture-app`: the scans would read them as manifests.
 
 ## Ask first

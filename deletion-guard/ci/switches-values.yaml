@@ -1,0 +1,8 @@
+approvers:
+  users: [owner@example.test]
+switches:
+  deployments:
+    - {namespace: kyverno, name: kyverno-admission-controller}
+  namespaceLabel: lodestar-platform.github.io/verify-images
+extraKinds:
+  - {group: postgresql.cnpg.io, version: v1, resource: clusters}
