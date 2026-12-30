@@ -117,8 +117,11 @@ The chart has no setting that turns it into a warning. The way back is to delete
 protect:
 
 ```bash
-kubectl delete validatingadmissionpolicybindings -l app.kubernetes.io/instance=deletion-guard
+kubectl delete validatingadmissionpolicybindings --ignore-not-found \
+  deletion-guard-protect deletion-guard-approval deletion-guard-switches deletion-guard-namespaces
 ```
+
+Leave `deletion-guard-job`: it refuses nothing to you, and without it the job's account could change more than approvals.
 
 `helm upgrade` with the same values puts them back. Pause Argo CD's sync first if it manages the chart.
 
