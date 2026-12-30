@@ -99,7 +99,8 @@ argocd:
 - `namespace` must stay empty, `dbSuffix` must be `db` and `environment` one of `dev`, `qa`, `prod`, `preview`,
   `local`, so that a tenant can't name a namespace of the platform. No value changes a project, a destination or a kind.
 - Both Applications sync on their own (`prune`, `selfHeal`, `allowEmpty: false`, server-side apply), delete an object
-  that left Git only after a confirmation (`Prune=confirm`), never share an object, and have no finalizer. The
+  that left Git only after a confirmation (`Prune=confirm`), and have no finalizer. The app
+  never takes an object of the base, and the base takes back one whose name the app used first. The
   namespaces must exist before the app syncs; Argo CD retries until they do.
 
 ### What the app may write
@@ -125,8 +126,17 @@ whole sync is refused. An app's own policies would add to `default-deny` whateve
 Until the base objects hold the allow rules, only an app without NetworkPolicies can run this way. Set
 `namespaces.create` and `rbac.create` of `app-lib` to `false` (their default).
 
-The projects limit kinds and namespaces, not what is inside an object: an ExternalSecret may name a
-ClusterSecretStore, and an Ingress or HTTPRoute any host name. Admission rules have to cover that.
+The projects limit kinds and namespaces, not what is inside an object. Admission rules have to cover that:
+
+- an ExternalSecret may name a ClusterSecretStore, and an Ingress or HTTPRoute any host name;
+- a ServiceMonitor may name a file of Prometheus itself, its ServiceAccount token for example, and Prometheus then sends it to
+  the app. Where prometheus-operator runs, set `arbitraryFSAccessThroughSMs: {deny: true}` on the Prometheus.
+
+### What `argocd.enabled` refuses
+
+Values that would open a way around the projects: `defaultDeny: false`, a database namespace without `dbQuota` and
+`dbLimitRange` (the app may start Pods there), a `deployer` or `drift` that is a ServiceAccount of the tenant itself (the app's Pods could
+use it), and one whose name begins with `system:`.
 
 ## OpenBao's CA
 

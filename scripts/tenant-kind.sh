@@ -200,6 +200,13 @@ repo app main
 cat >"${tmp}/tenant.yaml" <<YAML
 release: shop
 protected: true
+dbQuota: {hard: {pods: "5"}}
+dbLimitRange:
+  container:
+    default: {memory: 256Mi}
+    defaultRequest: {cpu: 50m, memory: 64Mi}
+    max: {memory: 1Gi}
+    min: {cpu: 10m, memory: 32Mi}
 openbaoCA: |
   -----BEGIN CERTIFICATE-----
   dGVzdA==
@@ -486,6 +493,39 @@ kind: Namespace
 metadata: {name: other}
 YAML
 refused "d: another Namespace in the base" shop-dev-base deploy platform platform tenants/shop-dev/extra.yaml "resource :Namespace ${denied}" namespace "" other
+
+# The other order: the app has the name first. The base then takes the object, and its sync is not stopped.
+app_refused() { grep -qE '[Ss]hared ?[Rr]esource|is part of' <<<"$(said shop-dev)"; }
+claimed() {
+  printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: claimed, namespace: shop-dev}\ndata: {of: %s}\n' "$1"
+}
+owner() { [[ "$(k -n shop-dev get configmap claimed -o jsonpath='{.data.of}' 2>/dev/null)" == "$1" ]]; }
+within() {
+  local end=$((SECONDS + $1))
+  shift
+  until "$@"; do
+    ((SECONDS < end)) || return 1
+    sleep 3
+  done
+}
+claimed app >"${tmp}/src/app/chart/templates/claimed.yaml"
+publish app main app "the app claims a name"
+if within 180 owner app; then
+  claimed platform >"${tmp}/src/deploy/tenants/shop-dev/claimed.yaml"
+  printf '{apiVersion: v1, kind: ResourceQuota, metadata: {name: later, namespace: shop-dev}, spec: {hard: {pods: "3"}}}\n' >"${tmp}/src/deploy/tenants/shop-dev/later.yaml"
+  publish deploy platform platform "the base adds an object of that name, and a quota"
+  if within 180 owner platform && within 30 k -n shop-dev get resourcequota later -o name >/dev/null; then
+    ok "d: the base takes a name that the app had first, and its other changes come too"
+  else
+    bad "d: the base takes a name that the app had first" "$(said shop-dev-base)"
+  fi
+  publish app main app "the app tries again"
+  if within 120 app_refused; then ok "d: the app does not get it back"; else bad "d: the app does not get it back" "$(said shop-dev)"; fi
+  sleep 20
+  if owner platform; then ok "d: the object stays the base's"; else bad "d: the object stays the base's" "changed"; fi
+else
+  bad "d: the app claims a name" "$(said shop-dev)"
+fi
 
 echo "tenant-kind: ${passes} passed, ${failures} failed"
 ((failures == 0))

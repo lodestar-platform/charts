@@ -295,8 +295,6 @@ spec:
       - ServerSideApply=true
       # an object that left Git is deleted only after a confirmation
       - Prune=confirm
-      # two Applications never own one object
-      - FailOnSharedResource=true
     retry:
       limit: 3
       backoff: {duration: 30s, factor: 2, maxDuration: 5m}
@@ -332,7 +330,8 @@ spec:
       - ServerSideApply=true
       # an object that left Git is deleted only after a confirmation
       - Prune=confirm
-      # two Applications never own one object
+      # The app never takes an object of the base. Not on the base: a name that the app took first would stop its
+      # whole sync. Without the option the base takes that object.
       - FailOnSharedResource=true
     retry:
       limit: 3

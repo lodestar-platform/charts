@@ -102,6 +102,21 @@ spec:
 ---
 # Source: tenant/templates/quota.yaml
 apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: bootstrap-quota
+  namespace: svc-dev-db
+  labels:
+    app.kubernetes.io/part-of: svc
+    app.kubernetes.io/component: bootstrap
+    environment: dev
+spec:
+  hard:
+    pods: "5"
+
+---
+# Source: tenant/templates/quota.yaml
+apiVersion: v1
 kind: LimitRange
 metadata:
   name: bootstrap-limits
@@ -126,6 +141,31 @@ spec:
     - type: Pod
       max:
         memory: 4Gi
+
+---
+# Source: tenant/templates/quota.yaml
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: bootstrap-limits
+  namespace: svc-dev-db
+  labels:
+    app.kubernetes.io/part-of: svc
+    app.kubernetes.io/component: bootstrap
+    environment: dev
+spec:
+  limits:
+    - type: Container
+      default:
+        memory: 256Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+      max:
+        memory: 1Gi
+      min:
+        cpu: 10m
+        memory: 32Mi
 
 ---
 # Source: tenant/templates/openbao-ca.yaml
@@ -407,8 +447,6 @@ spec:
       - ServerSideApply=true
       # an object that left Git is deleted only after a confirmation
       - Prune=confirm
-      # two Applications never own one object
-      - FailOnSharedResource=true
     retry:
       limit: 3
       backoff: {duration: 30s, factor: 2, maxDuration: 5m}
@@ -444,7 +482,8 @@ spec:
       - ServerSideApply=true
       # an object that left Git is deleted only after a confirmation
       - Prune=confirm
-      # two Applications never own one object
+      # The app never takes an object of the base. Not on the base: a name that the app took first would stop its
+      # whole sync. Without the option the base takes that object.
       - FailOnSharedResource=true
     retry:
       limit: 3

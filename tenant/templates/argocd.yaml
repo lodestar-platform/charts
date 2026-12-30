@@ -37,6 +37,21 @@
 {{- $platformRepo := required "argocd.platform.repoURL is required" $platform.repoURL }}
 {{- $appRepo := required "argocd.app.repoURL is required" $app.repoURL }}
 {{- $appPath := required "argocd.app.path is required" $app.path }}
+{{- /* What would let the app out of its limits by a value: rights an app's own Pod can take, and rules that are missing. */}}
+{{- if not .Values.defaultDeny }}
+{{- fail "argocd: defaultDeny must stay true" }}
+{{- end }}
+{{- if and .Values.database.inCluster (not (and .Values.dbQuota .Values.dbLimitRange)) }}
+{{- fail "argocd: dbQuota and dbLimitRange must be set, the app may start Pods in the database namespace" }}
+{{- end }}
+{{- range $who, $subject := dict "deployer" .Values.deployer "drift" .Values.drift }}
+{{- if hasPrefix "system:" (toString $subject.name) }}
+{{- fail (printf "argocd: %s.name must not be a name of the cluster's own (system:...)" $who) }}
+{{- end }}
+{{- if and (eq (toString $subject.kind) "ServiceAccount") (has $subject.namespace (list (include "bootstrap.appNamespace" $) (include "bootstrap.dbNamespace" $))) }}
+{{- fail (printf "argocd: %s must not be a ServiceAccount of the tenant, the app's Pods could use it" $who) }}
+{{- end }}
+{{- end }}
 {{- $namespace := include "bootstrap.appNamespace" . }}
 {{- $namespaces := include "bootstrap.namespaces" . | fromJsonArray }}
 {{- $base := printf "%s-base" $namespace }}
@@ -145,8 +160,11 @@ spec:
       - ServerSideApply=true
       # an object that left Git is deleted only after a confirmation
       - Prune=confirm
-      # two Applications never own one object
+{{- if ne .name $base }}
+      # The app never takes an object of the base. Not on the base: a name that the app took first would stop its
+      # whole sync. Without the option the base takes that object.
       - FailOnSharedResource=true
+{{- end }}
     retry:
       limit: 3
       backoff: {duration: 30s, factor: 2, maxDuration: 5m}

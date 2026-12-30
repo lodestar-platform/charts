@@ -1,5 +1,12 @@
 # The Argo CD projects and Applications, the protected label and the ConfigMap openbao-ca; none of it is in the source.
 protected: true
+dbQuota: {hard: {pods: "5"}}
+dbLimitRange:
+  container:
+    default: {memory: 256Mi}
+    defaultRequest: {cpu: 50m, memory: 64Mi}
+    max: {memory: 1Gi}
+    min: {cpu: 10m, memory: 32Mi}
 openbaoCA: |
   -----BEGIN CERTIFICATE-----
   dGVzdA==
