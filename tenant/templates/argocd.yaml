@@ -130,7 +130,7 @@ spec:
 {{- end }}
 {{- end }}
 {{- $apps := list
-  (dict "name" $base "project" $base "source" (dict "repoURL" $platformRepo "targetRevision" "platform" "path" (printf "tenants/%s" $namespace)))
+  (dict "name" $base "project" $base "source" (dict "repoURL" $platformRepo "targetRevision" "platform" "path" (printf "clusters/apps/tenants/%s/manifests" $namespace)))
   (dict "name" $namespace "project" $namespace "source" (dict "repoURL" $appRepo "targetRevision" $app.revision "path" $appPath
     "helm" (dict "releaseName" .Values.release "valueFiles" $app.valueFiles))) }}
 {{- range $apps }}
