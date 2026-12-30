@@ -1,0 +1,7 @@
+# What the chart refuses: name, the --set on top of ci/identity.yaml, the words of the refusal, and whose it is.
+no-approver	approvers.groups=null	set approvers.users or approvers.groups	chart
+unknown-key	approvers.user=x	additional propert	chart
+no-warning-mode	validationActions={Warn}	additional propert	chart
+image-without-digest	image=curlimages/curl:8.17.0	image	chart
+switch-without-namespace	switches.deployments[0].name=admission	namespace	chart
+kind-without-version	extraKinds[0].group=a.b,extraKinds[0].resource=c	version	chart

@@ -1,0 +1,20 @@
+# Who may give an approval: user names and groups, as the API server sees them. A ServiceAccount is the user
+# system:serviceaccount:<namespace>:<name>. At least one entry.
+approvers:
+  users: []
+  groups: []
+
+# Named switches. Each is empty by default.
+switches:
+  # Deployments that must not go to 0 replicas by accident: {namespace, name}.
+  deployments: []
+  # A label of namespaces whose removal or change needs an approval.
+  namespaceLabel: ""
+
+# Kinds that you label as protected, beside Namespaces, PersistentVolumeClaims, CustomResourceDefinitions,
+# Deployments, StatefulSets, Applications and AppProjects: {group, version, resource}. The group "" is the core group.
+# An approval on a kind that is not listed is refused, as nothing would end it.
+extraKinds: []
+
+# The image of the job that ends approvals: it needs sh, awk, date and curl.
+image: curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40

@@ -1,0 +1,39 @@
+{{- $label := include "deletion-guard.label" . }}
+{{- $name := printf "%s-protect" .Release.Name }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "deletion-guard.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    # The selector matches when the old or the new object has the label.
+    objectSelector:
+      matchExpressions:
+        - {key: {{ $label }}, operator: Exists}
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: [UPDATE, DELETE]
+        resources: ["*", "*/status", "namespaces/finalize"]
+  variables:
+    {{- include "deletion-guard.variables" . | nindent 4 }}
+    {{- include "deletion-guard.hasApproval" . | nindent 4 }}
+  validations:
+    - expression: "request.operation != 'DELETE' || variables.approved"
+      message: "deletion-guard: this object is protected; to delete it, an approver approves it first (deletion-guard README)"
+    - expression: >-
+        request.operation != 'UPDATE' || !('{{ $label }}' in variables.oldLabels)
+        || ('{{ $label }}' in variables.labels && variables.labels['{{ $label }}'] == variables.oldLabels['{{ $label }}'])
+        || variables.approved
+      message: "deletion-guard: to remove or change the label {{ $label }}, an approver approves the object first"
+    - expression: >-
+        request.operation != 'UPDATE' || request.resource.group != 'argoproj.io' || request.resource.resource != 'applications'
+        || !has(object.metadata.finalizers)
+        || object.metadata.finalizers.all(f, !f.startsWith('resources-finalizer.argocd.argoproj.io')
+          || (has(oldObject.metadata.finalizers) && f in oldObject.metadata.finalizers))
+      message: "deletion-guard: a protected Application takes no resources-finalizer, with it a deletion takes every object along"
+---
+{{ include "deletion-guard.binding" (dict "root" . "name" $name) }}

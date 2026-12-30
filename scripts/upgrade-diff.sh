@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # What an upgrade of a chart would break: a removed or renamed object, or a changed selector, label or claim
-# template, between a baseline and this checkout. The chart is app-lib, tenant or secret-store. For app-lib the object
+# template, between a baseline and this checkout. The chart is app-lib, tenant, secret-store or deletion-guard. For app-lib the object
 # of the fixture's own.yaml is the project's and not counted.
 #
-# For tenant and secret-store read below: app-lib stands for the chart, its tag is <chart>-v<version>, its rows and
+# For tenant, secret-store and deletion-guard read below: app-lib stands for the chart, its tag is <chart>-v<version>, its rows and
 # references are in tests/<chart>/reference, and the values files of a row are paths from the root of the repository.
 #
 # The baseline is the last release of app-lib (its tag app-lib-v<version>): the released library against this one,
@@ -15,7 +15,7 @@
 # it is marked as breaking. In a pull request the mark is "!" in its title (the squash merge keeps nothing else), or on
 # a commit that the base already has since the release; elsewhere on a commit since the baseline.
 #
-# Usage: upgrade-diff.sh CHART   tenant or secret-store: its folder. app-lib: a chart that uses this checkout's library
+# Usage: upgrade-diff.sh CHART   tenant, secret-store or deletion-guard: its folder. app-lib: a chart that uses this checkout's library
 #                                in its charts/app-lib, with the values files that the rows of
 #                                tests/reference/renders.tsv name (scripts/chart-tests.sh)
 # Env: HELM (default helm); GITHUB_EVENT_NAME and GITHUB_EVENT_PATH, as GitHub Actions sets them; yq and git from PATH.
@@ -29,8 +29,8 @@ if [[ $# == 1 && -d "$1/charts/app-lib" ]]; then
 elif [[ $# == 1 && -f "$1/Chart.yaml" ]]; then
   name="$(basename "$(cd "$1" && pwd)")"
 fi
-[[ "${name}" == app-lib || "${name}" == tenant || "${name}" == secret-store ]] || {
-  echo "usage: upgrade-diff.sh CHART (a chart with charts/app-lib, or the folder tenant or secret-store)" >&2
+[[ "${name}" == app-lib || "${name}" == tenant || "${name}" == secret-store || "${name}" == deletion-guard ]] || {
+  echo "usage: upgrade-diff.sh CHART (a chart with charts/app-lib, or the folder tenant, secret-store or deletion-guard)" >&2
   exit 2
 }
 chart="$(cd "$1" && pwd)"

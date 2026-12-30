@@ -1,0 +1,47 @@
+{{- with .Values.switches.deployments }}
+{{- $name := printf "%s-switches" $.Release.Name }}
+{{- $names := list }}
+{{- range . }}{{- $names = append $names (printf "%s/%s" .namespace .name) }}{{- end }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "deletion-guard.labels" $ | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [deployments]
+      - apiGroups: [apps]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [deployments/scale]
+  matchConditions:
+    - name: listed
+      # A deletion of a collection names no object in the request, so the old object gives the name.
+      expression: >-
+        (request.namespace + '/' + (oldObject != null ? oldObject.metadata.name : object.metadata.name))
+        in {{ toJson $names }}
+  variables:
+    {{- include "deletion-guard.variables" $ | nindent 4 }}
+    {{- include "deletion-guard.hasApproval" $ | nindent 4 }}
+    - name: scale
+      expression: "has(request.subResource) && request.subResource == 'scale'"
+  validations:
+    # A request to scale cannot carry an approval, so 0 is refused there. A Scale leaves replicas out when it is 0.
+    - expression: "!variables.scale || (has(object.spec.replicas) && object.spec.replicas != 0)"
+      message: "deletion-guard: this Deployment is a switch and is never scaled to 0; see the deletion-guard README"
+    - expression: >-
+        variables.scale || request.operation != 'UPDATE' || object.spec.replicas != 0 || oldObject.spec.replicas == 0
+        || variables.approved
+      message: "deletion-guard: to set this Deployment to 0 replicas, an approver approves it first"
+    - expression: "request.operation != 'DELETE' || variables.approved"
+      message: "deletion-guard: to delete this Deployment, an approver approves it first"
+    {{- include "deletion-guard.setters" (dict "root" $ "guard" "variables.scale || request.operation == 'DELETE' || " "new" "oldObject == null") | nindent 4 }}
+---
+{{ include "deletion-guard.binding" (dict "root" $ "name" $name) }}
+{{- end }}

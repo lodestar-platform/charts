@@ -1,0 +1,131 @@
+{{- $kinds := include "deletion-guard.kinds" . | fromJsonArray }}
+{{- $deployments := list }}
+{{- range .Values.switches.deployments }}{{- $deployments = append $deployments (printf "%s/%s" .namespace .name) }}{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "deletion-guard.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Name }}-approvals
+  labels:
+    {{- include "deletion-guard.labels" . | nindent 4 }}
+rules:
+  {{- range $kinds }}
+  {{- $part := splitList "/" . }}
+  - apiGroups: [{{ index $part 0 | quote }}]
+    resources: [{{ index $part 2 | quote }}]
+    verbs: [get, list, patch]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "deletion-guard.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Name }}-approvals
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "deletion-guard.labels" . | nindent 4 }}
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 200
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 240
+      template:
+        metadata:
+          labels:
+            {{- include "deletion-guard.labels" . | nindent 12 }}
+        spec:
+          serviceAccountName: {{ .Release.Name }}
+          # the token comes from the volume below: short-lived, and in this container only
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: approvals
+              image: {{ .Values.image | quote }}
+              command: [/bin/sh, -c]
+              args:
+                - |
+                  {{- .Files.Get "files/end-approvals.sh" | nindent 18 }}
+              env:
+                - name: KINDS
+                  value: {{ join " " $kinds | quote }}
+                - name: DEPLOYMENTS
+                  value: {{ join " " $deployments | quote }}
+                - name: NAMESPACE_LABEL
+                  value: {{ .Values.switches.namespaceLabel | quote }}
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {cpu: 200m, memory: 128Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: api
+                  mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+                  readOnly: true
+          volumes:
+            - name: api
+              projected:
+                defaultMode: 0444
+                sources:
+                  - serviceAccountToken: {path: token, expirationSeconds: 600}
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items: [{key: ca.crt, path: ca.crt}]
+---
+# The job reaches DNS and the API server, and nothing reaches it. The API server's address differs from cluster to cluster, so the
+# rule names its ports only: 443 is the Service, 6443 what stands behind it on many clusters.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "deletion-guard.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: deletion-guard
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 6443}

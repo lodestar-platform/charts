@@ -1,0 +1,35 @@
+{{- $label := include "deletion-guard.label" . }}
+{{- $name := printf "%s-approval" .Release.Name }}
+{{- $kinds := list }}
+{{- range include "deletion-guard.kinds" . | fromJsonArray }}
+{{- $part := splitList "/" . }}
+{{- $kinds = append $kinds (printf "%s/%s" (index $part 0) (index $part 2)) }}
+{{- end }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "deletion-guard.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    objectSelector:
+      matchExpressions:
+        - {key: {{ $label }}, operator: Exists}
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: ["*", "*/status", "namespaces/finalize"]
+  variables:
+    {{- include "deletion-guard.variables" . | nindent 4 }}
+  validations:
+    {{- include "deletion-guard.setters" (dict "root" . "guard" "" "new" (printf "!('%s' in variables.oldLabels)" $label)) | nindent 4 }}
+    - expression: >-
+        !('{{ include "deletion-guard.approved" . }}' in variables.annotations)
+        || ('{{ $label }}' in variables.oldLabels && '{{ include "deletion-guard.approved" . }}' in variables.oldAnnotations)
+        || (request.resource.group + '/' + request.resource.resource) in {{ toJson $kinds }}
+      message: "deletion-guard: nothing would end an approval on this kind; add it to extraKinds"
+---
+{{ include "deletion-guard.binding" (dict "root" . "name" $name) }}

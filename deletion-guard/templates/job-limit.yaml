@@ -1,0 +1,36 @@
+{{- $name := printf "%s-job" .Release.Name }}
+{{- $own := toJson (list (include "deletion-guard.approved" .) (include "deletion-guard.approvedAt" .)) }}
+{{- $server := toJson (list "annotations" "managedFields" "generation" "resourceVersion") }}
+# Rights can't limit a patch to one field, so this policy does: the job may only take the two annotations away.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "deletion-guard.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: ["*/*"]
+  matchConditions:
+    - name: the-job
+      expression: "request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:{{ .Release.Name }}'"
+  variables:
+    {{- include "deletion-guard.variables" . | nindent 4 }}
+  validations:
+    - expression: "request.operation == 'UPDATE' && (!has(request.subResource) || request.subResource == '')"
+      message: "deletion-guard: the job's account only patches objects"
+    - expression: >-
+        object.all(k, k == 'metadata' || (k in oldObject && object[k] == oldObject[k])) && oldObject.all(k, k in object)
+        && object.metadata.all(k, k in {{ $server }}
+          || (k in oldObject.metadata && object.metadata[k] == oldObject.metadata[k]))
+        && oldObject.metadata.all(k, k in {{ $server }} || k in object.metadata)
+        && variables.annotations.all(k, k in variables.oldAnnotations && variables.annotations[k] == variables.oldAnnotations[k])
+        && variables.oldAnnotations.all(k, k in variables.annotations || k in {{ $own }})
+      message: "deletion-guard: the job's account may only remove the two approval annotations"
+---
+{{ include "deletion-guard.binding" (dict "root" . "name" $name) }}

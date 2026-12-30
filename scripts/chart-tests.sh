@@ -11,6 +11,9 @@
 # The templates of the test charts are stored as *.tmpl: without their Chart.yaml the security scans would read them
 # as manifests and report them as not scanned.
 #
+# deletion-guard was not moved from anywhere: tests/deletion-guard/reference holds its own renders, to be written again
+# with helm template after a meant change. Its behaviour is proved on kind (scripts/deletion-guard-kind.sh).
+#
 # fixture-app has one template file for each object, under the source's file names; fixture-thin has the one
 # app.yaml that a project has. For every row of tests/reference/renders.tsv, fixture-thin renders the same as
 # fixture-app, and fixture-app renders the same objects as the source did (scripts/from-source.sh).
@@ -146,7 +149,9 @@ component() {
   [[ -f "${dir}/Chart.yaml" ]] || fail "no chart ${dir}"
   major="$("${HELM}" version --template '{{.Version}}')"
   [[ "${major}" == v[34].* ]] || fail "unknown Helm version ${major}"
-  left_over "${tests}/reference/source.tsv" "${tests}/reference/stays.tsv" where
+  # deletion-guard has no source: its references are its own renders.
+  [[ "${chart_name}" == deletion-guard ]] ||
+    left_over "${tests}/reference/source.tsv" "${tests}/reference/stays.tsv" where
 
   # Every values file is a row, every row has its reference and every reference its row.
   rows="$(grep -v '^#' "${tests}/reference/renders.tsv")"
@@ -212,7 +217,7 @@ component() {
 
 case "${chart_name}" in
   app-lib) ;;
-  tenant | secret-store)
+  tenant | secret-store | deletion-guard)
     component
     exit
     ;;

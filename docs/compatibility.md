@@ -1,7 +1,7 @@
 # Compatibility
 
 These rules say what a new version of `app-lib` may change. "For unchanged values" means: you change nothing but the
-version of the library. They hold for `tenant` and `secret-store` too.
+version of the library. They hold for `tenant`, `secret-store` and `deletion-guard` too.
 
 | Change in what your chart renders, for unchanged values | Version |
 |---|---|
@@ -31,5 +31,8 @@ What to do when it is red: [A red upgrade diff](upgrade-diff.md).
 
 The Namespaces of `tenant` are never deleted by an uninstall or an upgrade: see
 [tenant](../tenant/README.md#the-namespaces-are-kept).
+
+`deletion-guard` needs Kubernetes 1.34 or newer, the oldest version that our checks run against. A change that
+refuses a request that the last version accepted is **major**.
 
 Both Helm 3 and Helm 4 must render the same.

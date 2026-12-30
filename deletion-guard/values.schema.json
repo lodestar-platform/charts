@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "deletion-guard values",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": {
+      "type": "object",
+      "description": "What Helm hands to every chart that another chart depends on. Not read here."
+    },
+    "approvers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "users": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "groups": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "switches": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["namespace", "name"],
+            "properties": {
+              "namespace": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" },
+              "name": { "type": "string", "pattern": "^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$" }
+            }
+          }
+        },
+        "namespaceLabel": { "type": "string", "pattern": "^([a-zA-Z0-9][-._a-zA-Z0-9/]*)?$" }
+      }
+    },
+    "extraKinds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["group", "version", "resource"],
+        "properties": {
+          "group": { "type": "string", "pattern": "^[-.a-z0-9]*$" },
+          "version": { "type": "string", "pattern": "^v[a-z0-9]+$" },
+          "resource": { "type": "string", "pattern": "^[a-z0-9]+$" }
+        }
+      }
+    },
+    "image": {
+      "type": "string",
+      "pattern": "@sha256:[0-9a-f]{64}$"
+    }
+  }
+}

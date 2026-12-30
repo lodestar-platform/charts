@@ -20,8 +20,8 @@ workflows-check: ## actionlint and zizmor (offline)
 	@zizmor --offline --no-progress .github
 
 scripts-check: ## shellcheck and shfmt -d
-	@shellcheck -x scripts/*.sh app-lib/files/*.sh tests/scripts/*.bats
-	@shfmt -d -i 2 -ci scripts/*.sh app-lib/files/*.sh
+	@shellcheck -x scripts/*.sh app-lib/files/*.sh deletion-guard/files/*.sh tests/scripts/*.bats
+	@shfmt -d -i 2 -ci scripts/*.sh app-lib/files/*.sh deletion-guard/files/*.sh
 
 scripts-test: ## The shell tests (tests/scripts)
 	@bats tests/scripts
@@ -30,7 +30,8 @@ charts-check: ## helm lint and the chart tests of each chart
 	@helm lint app-lib
 	@helm lint tenant -f tenant/ci/identity.yaml
 	@helm lint secret-store -f secret-store/ci/identity.yaml
-	@for chart in app-lib tenant secret-store; do $(MAKE) --no-print-directory ci-chart-tests CHART=$$chart || exit 1; done
+	@helm lint deletion-guard -f deletion-guard/ci/identity.yaml
+	@for chart in app-lib tenant secret-store deletion-guard; do $(MAKE) --no-print-directory ci-chart-tests CHART=$$chart || exit 1; done
 
 # The chart gate of CI calls this once for each chart, CHART naming its folder, with its own helm and helm-unittest.
 ci-chart-tests: ## The tests of one chart (CHART=app-lib)

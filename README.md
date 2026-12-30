@@ -10,6 +10,7 @@ released as a signed OCI chart to `ghcr.io/lodestar-platform/charts/<chart>`.
 | [`app-lib`](app-lib/README.md) | library | the standard Kubernetes objects of a service; a project's chart depends on it | [changelog](app-lib/CHANGELOG.md) |
 | [`tenant`](tenant/README.md) | component | what a cluster admin sets up once for a project in an environment, before the project deploys | [changelog](tenant/CHANGELOG.md) |
 | [`secret-store`](secret-store/README.md) | component | the connection of a project to its secret store | [changelog](secret-store/CHANGELOG.md) |
+| [`deletion-guard`](deletion-guard/README.md) | component | a cluster's refusal to delete what is labelled protected, without an approval | [changelog](deletion-guard/CHANGELOG.md) |
 
 A **library** chart is not installed by itself. It gives other charts named templates. A **component** chart is
 installed as it is, with your values.
