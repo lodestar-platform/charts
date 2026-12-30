@@ -321,6 +321,11 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata: {name: app, namespace: {{ .Release.Namespace }}}
 spec: {defaultBackend: {service: {name: app, port: {number: 80}}}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: app-allow, namespace: {{ .Release.Namespace }}}
+spec: {podSelector: {matchLabels: {app: stand-in}}, ingress: [{ports: [{port: 80}]}]}
 {{- range $kind, $api := dict "ExternalSecret" "external-secrets.io" "HTTPRoute" "gateway.networking.k8s.io" "PrometheusRule" "monitoring.coreos.com" "ServiceMonitor" "monitoring.coreos.com" "PodMonitoring" "monitoring.googleapis.com" "Rules" "monitoring.googleapis.com" "GCPBackendPolicy" "networking.gke.io" "HealthCheckPolicy" "networking.gke.io" }}
 ---
 apiVersion: {{ $api }}/v1
@@ -441,10 +446,10 @@ kind: LimitRange
 metadata: {name: wide, namespace: shop-dev}
 spec: {limits: [{type: Container, max: {cpu: "99"}}]}
 YAML
-no "a NetworkPolicy" networkpolicy shop-dev open 'resource networking.k8s.io:NetworkPolicy' <<'YAML'
+no "a NetworkPolicy in another namespace" networkpolicy default open 'namespace default' <<'YAML'
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
-metadata: {name: open, namespace: shop-dev}
+metadata: {name: open, namespace: default}
 spec: {podSelector: {}, ingress: [{}]}
 YAML
 no "a Role" role shop-dev wide 'resource rbac.authorization.k8s.io:Role' <<'YAML'
@@ -480,11 +485,24 @@ kind: ConfigMap
 metadata: {name: openbao-ca, namespace: shop-dev}
 data: {ca.crt: of the app}
 YAML
-refused "d: the app takes openbao-ca" shop-dev app main app chart/templates/extra.yaml '[Ss]hared ?[Rr]esource|is part of'
+refused "d: the app takes openbao-ca" shop-dev app main app chart/templates/extra.yaml 'ConfigMap/openbao-ca is part of'
 if [[ "$(k -n shop-dev get configmap openbao-ca -o jsonpath='{.data.ca\.crt}')" == *CERTIFICATE* ]]; then
   ok "d: openbao-ca is unchanged"
 else
   bad "d: openbao-ca" "changed"
+fi
+# The app writes NetworkPolicies, but not the base's default-deny.
+cat >"${tmp}/extra.yaml" <<'YAML'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny, namespace: shop-dev}
+spec: {podSelector: {}, policyTypes: [Ingress, Egress], ingress: [{}], egress: [{}]}
+YAML
+refused "d: the app takes default-deny" shop-dev app main app chart/templates/extra.yaml 'NetworkPolicy/default-deny is part of'
+if [[ "$(k -n shop-dev get networkpolicy default-deny -o json | jq -c '[.spec.ingress, .spec.egress]')" == '[null,null]' ]]; then
+  ok "d: default-deny is unchanged"
+else
+  bad "d: default-deny" "changed"
 fi
 # The base project may write its own two Namespaces and no other.
 cat >"${tmp}/extra.yaml" <<'YAML'

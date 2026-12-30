@@ -115,19 +115,22 @@ argocd:
 | Secret | the database's user and database name (`<name>-db-credentials`), which `app-lib` renders beside the password's ExternalSecret |
 | ExternalSecret | passwords from the store |
 | Ingress, HTTPRoute | the way in |
+| NetworkPolicy | what the app's own Pods may reach, and who may reach them (see below) |
 | HealthCheckPolicy, GCPBackendPolicy | the GKE Gateway's policies |
 | ServiceMonitor, PrometheusRule, PodMonitoring, Rules | metrics and alerts |
 
-Refused: Namespace, ResourceQuota, LimitRange, NetworkPolicy, Role, RoleBinding, SecretStore, every cluster-wide kind
+Refused: Namespace, ResourceQuota, LimitRange, Role, RoleBinding, SecretStore, every cluster-wide kind
 (`ClusterRules` too) and every other namespace.
 
-**`app-lib` renders NetworkPolicies and has no switch for them.** A project with such a chart does not sync here: the
-whole sync is refused. An app's own policies would add to `default-deny` whatever it likes, so they are not allowed.
-Until the base objects hold the allow rules, only an app without NetworkPolicies can run this way. Set
-`namespaces.create` and `rbac.create` of `app-lib` to `false` (their default).
+Set `namespaces.create` and `rbac.create` of `app-lib` to `false` (their default).
+
+**The app writes its own network rules,** in its own two namespaces only. `default-deny` of the base stays: the app cannot
+change or take it. But NetworkPolicies add up, so whoever holds the app's key can open that app's own network, for example
+to the internet. They cannot open another tenant's: its `default-deny` still refuses what comes in.
 
 The projects limit kinds and namespaces, not what is inside an object. Admission rules have to cover that:
 
+- a NetworkPolicy may allow every address;
 - an ExternalSecret may name a ClusterSecretStore, and an Ingress or HTTPRoute any host name;
 - a ServiceMonitor may name a file of Prometheus itself, its ServiceAccount token for example, and Prometheus then sends it to
   the app. Where prometheus-operator runs, set `arbitraryFSAccessThroughSMs: {deny: true}` on the Prometheus.
