@@ -1,0 +1,51 @@
+# AGENTS.md
+
+The Helm charts `app-lib` (a library), `tenant` and `secret-store`, which projects take as signed OCI packages; change
+them here by pull request. A library is changed in this repository and nowhere else.
+
+## Where to read
+
+| Task | Read |
+|---|---|
+| a change of `app-lib` and its tests | [app-lib/README.md](app-lib/README.md#test) |
+| whether a change breaks an upgrade | [docs/compatibility.md](docs/compatibility.md) |
+| a red upgrade diff | [docs/upgrade-diff.md](docs/upgrade-diff.md) |
+| a release, or a new chart | [docs/releases.md](docs/releases.md) |
+| how a project takes a library | [docs/use-a-library.md](docs/use-a-library.md) |
+
+## Commands
+
+```bash
+make tools                          # once: the pinned tools into ./.tools (needs the network)
+export RENDER_COMPARE="python3 -I /path/to/pipelines/scripts/render_compare.py"   # needs PyYAML
+export K8S_OPENAPI_DIR=/path/to/pipelines/.tools/opt   # for app-lib; filled by its `scripts/tools.sh k8s-openapi`
+make ci-chart-tests CHART=app-lib   # one chart: app-lib, tenant or secret-store
+make charts-check                   # helm lint and the chart tests of all three
+make check                          # all the checks here; CI runs more
+```
+
+The chart tests run with `HELM=/path/to/helm3` too: CI runs Helm 3 and Helm 4. The upgrade diff needs the release tags
+and `origin/main`.
+
+## Always
+
+- **Put `!` in the pull request title for a breaking change.** The squash merge keeps only the title, and the upgrade
+  diff reads it.
+- **Treat a change of rendered output as red until you have explained it.** The tests compare every render with the
+  objects of the source chart. A meant difference is named in `scripts/chart-tests.sh`; say its version level
+  ([compatibility](docs/compatibility.md)).
+- **Give a new refusal (`fail` or `required`) in `tenant` or `secret-store` a row in `refused.tsv`.**
+- **Keep test chart templates as `*.tmpl`** in `tests/fixture-app`: the scans would read them as manifests.
+
+## Ask first
+
+- A change that renames an object or changes a label, selector or claim template.
+- A change to the signing or release workflow, or to who may sign.
+
+## Never
+
+- Edit a chart's `version` or `CHANGELOG.md`: release-please writes both, in one release pull request for each chart.
+- Edit a `.render` file or a test in `tests/suites` to make a test pass: `scripts/from-source.sh` writes them from the
+  source.
+- Move, delete or re-create a release tag.
+- Put a secret or a real value into a values file or a test: the repository is public.
