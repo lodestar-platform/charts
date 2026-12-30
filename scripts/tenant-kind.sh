@@ -485,7 +485,7 @@ kind: ConfigMap
 metadata: {name: openbao-ca, namespace: shop-dev}
 data: {ca.crt: of the app}
 YAML
-refused "d: the app takes openbao-ca" shop-dev app main app chart/templates/extra.yaml '[Ss]hared ?[Rr]esource|is part of'
+refused "d: the app takes openbao-ca" shop-dev app main app chart/templates/extra.yaml 'ConfigMap/openbao-ca is part of'
 if [[ "$(k -n shop-dev get configmap openbao-ca -o jsonpath='{.data.ca\.crt}')" == *CERTIFICATE* ]]; then
   ok "d: openbao-ca is unchanged"
 else
@@ -498,7 +498,7 @@ kind: NetworkPolicy
 metadata: {name: default-deny, namespace: shop-dev}
 spec: {podSelector: {}, policyTypes: [Ingress, Egress], ingress: [{}], egress: [{}]}
 YAML
-refused "d: the app takes default-deny" shop-dev app main app chart/templates/extra.yaml '[Ss]hared ?[Rr]esource|is part of'
+refused "d: the app takes default-deny" shop-dev app main app chart/templates/extra.yaml 'NetworkPolicy/default-deny is part of'
 if [[ "$(k -n shop-dev get networkpolicy default-deny -o json | jq -c '[.spec.ingress, .spec.egress]')" == '[null,null]' ]]; then
   ok "d: default-deny is unchanged"
 else
