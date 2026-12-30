@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/lodestar-platform/charts/compare/secret-store-v1.0.0...secret-store-v1.1.0) (2026-12-30)
+
+
+### Features
+
+* **secret-store:** a Role for the operator's token, off by default ([#34](https://github.com/lodestar-platform/charts/issues/34)) ([c212a17](https://github.com/lodestar-platform/charts/commit/c212a17c9d176a233fdb6f7d6fde84f63d897d02))
+
 ## [1.0.0](https://github.com/lodestar-platform/charts/compare/secret-store-v1.0.0-rc.1...secret-store-v1.0.0) (2026-12-29)
 
 
