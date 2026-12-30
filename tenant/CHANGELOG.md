@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/lodestar-platform/charts/compare/tenant-v1.0.0...tenant-v1.1.0) (2026-12-30)
+
+
+### Features
+
+* **tenant:** Argo CD projects and Applications for a tenant ([#32](https://github.com/lodestar-platform/charts/issues/32)) ([706bd56](https://github.com/lodestar-platform/charts/commit/706bd56dc0890f1cd99663a5892b1a311a256598))
+* **tenant:** the app writes its own NetworkPolicies ([#36](https://github.com/lodestar-platform/charts/issues/36)) ([f92e6da](https://github.com/lodestar-platform/charts/commit/f92e6da7e6f19bf301049a9c0c202532537a253f))
+
 ## [1.0.0](https://github.com/lodestar-platform/charts/compare/tenant-v1.0.0-rc.1...tenant-v1.0.0) (2026-12-28)
 
 
