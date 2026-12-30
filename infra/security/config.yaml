@@ -1,6 +1,10 @@
 # Exceptions of the shared CI's scans; everything else is the shared configuration. A pull request's scans read the
 # file of the base branch, so a new exception counts after its merge.
 exceptions:
+  # The scan renders a chart without a namespace of its own. Every chart here takes it from the release or from kubectl.
+  checkov:
+    - id: CKV_K8S_21
+      reason: the namespace comes from the release (helm --namespace), not from the file
   # The deployer's Role of the tenant chart alone: Helm needs these rights to install the app. Any other Role with
   # them is still reported.
   kubescape:
@@ -13,3 +17,7 @@ exceptions:
     - id: C-0037
       reason: the app has ConfigMaps; the deployer has no rights in the namespace of the cluster's DNS
       resources: [{kind: Role, name: bootstrap-deployer}]
+    # The job of deletion-guard alone: it reads the protected objects and takes back old approvals.
+    - id: C-0053
+      reason: the job takes back approvals of deletions after an hour, which needs the API server
+      resources: [{kind: ClusterRole, name: release-name-approvals}]
