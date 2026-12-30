@@ -114,7 +114,7 @@ openbaoCA: ""
 # qa, prod, preview or local, an empty namespace and dbSuffix db.
 argocd:
   enabled: false
-  # The base objects: the repository that holds them, on its branch `platform` below tenants/<namespace>, and the
+  # The base objects: the repository that holds them, on its branch `platform` below clusters/apps/tenants/<namespace>/manifests, and the
   # IDs (16 hex digits, upper case) of the keys that may sign it.
   platform:
     repoURL: ""

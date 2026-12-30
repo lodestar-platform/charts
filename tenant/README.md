@@ -69,7 +69,7 @@ project has one list of signing keys, so a tenant has two:
 
 | Project and Application | Reads | Signed by | May write |
 |---|---|---|---|
-| `<release>-<environment>-base` | `argocd.platform.repoURL`, branch `platform`, folder `tenants/<release>-<environment>` | `argocd.platform.keys` | its own Namespaces (by name), ResourceQuota, LimitRange, NetworkPolicy, Role, RoleBinding, ConfigMap, ServiceAccount, SecretStore |
+| `<release>-<environment>-base` | `argocd.platform.repoURL`, branch `platform`, folder `clusters/apps/tenants/<release>-<environment>/manifests` | `argocd.platform.keys` | its own Namespaces (by name), ResourceQuota, LimitRange, NetworkPolicy, Role, RoleBinding, ConfigMap, ServiceAccount, SecretStore |
 | `<release>-<environment>` | `argocd.app.repoURL`, `revision`, the Helm chart in `path` | `argocd.app.keys` | the kinds below |
 
 ```yaml

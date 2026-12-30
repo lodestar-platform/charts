@@ -436,7 +436,7 @@ metadata:
 spec:
   project: svc-dev-base
   source:
-    path: tenants/svc-dev
+    path: clusters/apps/tenants/svc-dev/manifests
     repoURL: https://git.example.invalid/platform/deploy.git
     targetRevision: platform
   destination:

@@ -217,10 +217,10 @@ argocd:
   app: {repoURL: "http://git.git.svc/app.git", path: chart, valueFiles: [values.dev.yaml], keys: ["${KEY[app]}"]}
 YAML
 "${HELM}" template tenant ./tenant -f "${tmp}/tenant.yaml" >"${tmp}/render.yaml"
-mkdir -p "${tmp}/src/deploy/tenants/shop-dev"
-yq 'select(.apiVersion != "argoproj.io/v1alpha1")' "${tmp}/render.yaml" >"${tmp}/src/deploy/tenants/shop-dev/tenant.yaml"
+mkdir -p "${tmp}/src/deploy/clusters/apps/tenants/shop-dev/manifests"
+yq 'select(.apiVersion != "argoproj.io/v1alpha1")' "${tmp}/render.yaml" >"${tmp}/src/deploy/clusters/apps/tenants/shop-dev/manifests/tenant.yaml"
 # The two kinds of the base that the chart secret-store renders for a namespace.
-cat >"${tmp}/src/deploy/tenants/shop-dev/store.yaml" <<'YAML'
+cat >"${tmp}/src/deploy/clusters/apps/tenants/shop-dev/manifests/store.yaml" <<'YAML'
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: external-secrets, namespace: shop-dev}
@@ -510,7 +510,7 @@ apiVersion: v1
 kind: Namespace
 metadata: {name: other}
 YAML
-refused "d: another Namespace in the base" shop-dev-base deploy platform platform tenants/shop-dev/extra.yaml "resource :Namespace ${denied}" namespace "" other
+refused "d: another Namespace in the base" shop-dev-base deploy platform platform clusters/apps/tenants/shop-dev/manifests/extra.yaml "resource :Namespace ${denied}" namespace "" other
 
 # The other order: the app has the name first. The base then takes the object, and its sync is not stopped.
 app_refused() { grep -qE '[Ss]hared ?[Rr]esource|is part of' <<<"$(said shop-dev)"; }
@@ -529,8 +529,8 @@ within() {
 claimed app >"${tmp}/src/app/chart/templates/claimed.yaml"
 publish app main app "the app claims a name"
 if within 180 owner app; then
-  claimed platform >"${tmp}/src/deploy/tenants/shop-dev/claimed.yaml"
-  printf '{apiVersion: v1, kind: ResourceQuota, metadata: {name: later, namespace: shop-dev}, spec: {hard: {pods: "3"}}}\n' >"${tmp}/src/deploy/tenants/shop-dev/later.yaml"
+  claimed platform >"${tmp}/src/deploy/clusters/apps/tenants/shop-dev/manifests/claimed.yaml"
+  printf '{apiVersion: v1, kind: ResourceQuota, metadata: {name: later, namespace: shop-dev}, spec: {hard: {pods: "3"}}}\n' >"${tmp}/src/deploy/clusters/apps/tenants/shop-dev/manifests/later.yaml"
   publish deploy platform platform "the base adds an object of that name, and a quota"
   if within 180 owner platform && within 30 k -n shop-dev get resourcequota later -o name >/dev/null; then
     ok "d: the base takes a name that the app had first, and its other changes come too"

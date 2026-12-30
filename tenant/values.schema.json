@@ -280,7 +280,7 @@
             "repoURL": {
               "type": "string",
               "pattern": "^$|^(https://|http://|ssh://|git@)[A-Za-z0-9._~:/@-]+$",
-              "description": "The one repository of the base objects (branch platform, folder tenants/<namespace>)."
+              "description": "The one repository of the base objects (branch platform, folder clusters/apps/tenants/<namespace>/manifests)."
             },
             "keys": {
               "type": [
