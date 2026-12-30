@@ -44,7 +44,7 @@ automountServiceAccountToken: false
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: svc
+  name: svc-approvals
   labels:
     app.kubernetes.io/name: deletion-guard
     app.kubernetes.io/instance: svc
@@ -90,7 +90,7 @@ metadata:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: svc
+  name: svc-approvals
 subjects:
   - kind: ServiceAccount
     name: svc
@@ -153,6 +153,7 @@ spec:
                   prefix=lodestar-platform.github.io
                   nl='
                   '
+                  : "${KINDS?set by the chart}" "${DEPLOYMENTS?set by the chart}"
                   open=0
                   taken=0
                   failed=0

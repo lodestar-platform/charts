@@ -4,7 +4,7 @@ description: Admission policies that refuse the deletion of protected objects wi
   approvals.
 type: application
 version: 0.0.0
-kubeVersion: ">=1.30.0-0"
+kubeVersion: ">=1.34.0-0"
 home: https://github.com/lodestar-platform/charts/tree/main/deletion-guard
 sources:
   - https://github.com/lodestar-platform/charts

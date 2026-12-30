@@ -8,6 +8,7 @@ account=/var/run/secrets/kubernetes.io/serviceaccount
 prefix=lodestar-platform.github.io
 nl='
 '
+: "${KINDS?set by the chart}" "${DEPLOYMENTS?set by the chart}"
 open=0
 taken=0
 failed=0

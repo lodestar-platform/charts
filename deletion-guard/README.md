@@ -2,7 +2,7 @@
 
 A cluster's own refusal to delete what is labelled protected. It is Kubernetes' ValidatingAdmissionPolicy (no webhook,
 nothing that can be down), fails closed, and holds for every client: kubectl, Helm, Argo CD and cluster-admin. It needs
-Kubernetes 1.30 or newer.
+Kubernetes 1.34 or newer, the oldest version that our checks run against.
 
 Each release is a signed package, `oci://ghcr.io/lodestar-platform/charts/deletion-guard`
 ([Release a chart](../docs/releases.md)).
