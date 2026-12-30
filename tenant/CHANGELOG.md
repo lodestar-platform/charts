@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/lodestar-platform/charts/compare/tenant-v1.1.0...tenant-v1.1.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **tenant:** read the base objects from clusters/apps/tenants/&lt;namespace&gt;/manifests ([#37](https://github.com/lodestar-platform/charts/issues/37)) ([e3cf5be](https://github.com/lodestar-platform/charts/commit/e3cf5be0dd99d9f03cbe3073daadf496fd0dd159))
+
 ## [1.1.0](https://github.com/lodestar-platform/charts/compare/tenant-v1.0.0...tenant-v1.1.0) (2026-12-30)
 
 
