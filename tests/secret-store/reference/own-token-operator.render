@@ -1,0 +1,67 @@
+---
+# Source: secret-store/templates/openbao.yaml
+# OpenBao instead of Secret Manager (wiki/security.md, OpenBao): the KV v2 engine `apps`, and per namespace a
+# Kubernetes-auth role and policy app-<service>-<env> (database namespace: app-<service>-<env>-db), bound to
+# that namespace only. Set openbao.role to your namespace's.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: external-secrets
+  annotations:
+    checkov.io/skip1: CKV_K8S_21=The namespace comes from kubectl apply -n, not from the file
+automountServiceAccountToken: false
+
+---
+# Source: secret-store/templates/token-role.yaml
+# The operator logs in to the store with a short-lived token of this namespace's ServiceAccount external-secrets. This
+# lets it create that one token, so that it needs no right over the tokens of every ServiceAccount in the cluster
+# (rbac.serviceAccountTokenCreate: false in the operator's own chart).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: external-secrets-token
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts/token]
+    resourceNames: [external-secrets]
+    verbs: [create]
+
+---
+# Source: secret-store/templates/token-role.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: external-secrets-token
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: external-secrets-token
+subjects:
+  - kind: ServiceAccount
+    name: "eso"
+    namespace: "platform-secrets"
+
+---
+# Source: secret-store/templates/openbao.yaml
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: openbao
+spec:
+  provider:
+    vault:
+      server: "https://openbao-active.openbao.svc:8200"
+      path: "apps"
+      version: v2
+      # The CA that signed OpenBao's certificate, in a ConfigMap of the same namespace.
+      caProvider:
+        type: ConfigMap
+        name: "openbao-ca"
+        key: "ca.crt"
+      auth:
+        kubernetes:
+          mountPath: "kubernetes"
+          role: "app-your-service-name-dev"
+          serviceAccountRef:
+            name: external-secrets
+            audiences: ["openbao"]

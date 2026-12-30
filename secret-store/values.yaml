@@ -22,3 +22,10 @@ infisical:
   projectSlug: your-infisical-project
   environmentSlug: dev
   secretsPath: /
+operator:
+  # true: a Role lets the operator create tokens of this namespace's ServiceAccount external-secrets, and of no other.
+  # Needed where the operator's own chart is installed with rbac.serviceAccountTokenCreate: false.
+  tokenRole: false
+  # The operator's own ServiceAccount and its namespace.
+  serviceAccount: external-secrets
+  namespace: external-secrets

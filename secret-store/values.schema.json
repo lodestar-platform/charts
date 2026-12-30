@@ -88,6 +88,30 @@
           "pattern": "^/"
         }
       }
+    },
+    "operator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tokenRole",
+        "serviceAccount",
+        "namespace"
+      ],
+      "properties": {
+        "tokenRole": {
+          "type": "boolean"
+        },
+        "serviceAccount": {
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+        },
+        "namespace": {
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+        }
+      }
     }
   }
 }

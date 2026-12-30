@@ -6,3 +6,6 @@ openbao-role	secret-store/ci/identity.yaml secret-store/ci/openbao-values.yaml t
 openbao-own	secret-store/ci/identity.yaml secret-store/ci/openbao-values.yaml tests/secret-store/values/openbao-own.yaml
 openbao-http	secret-store/ci/identity.yaml secret-store/ci/openbao-values.yaml tests/secret-store/values/openbao-http.yaml
 infisical-own	secret-store/ci/identity.yaml secret-store/ci/infisical-values.yaml tests/secret-store/values/infisical-own.yaml
+own-token-secret-manager	secret-store/ci/identity.yaml secret-store/ci/secret-manager-values.yaml tests/secret-store/values/token-role.yaml
+own-token-openbao	secret-store/ci/identity.yaml secret-store/ci/openbao-values.yaml tests/secret-store/values/token-role.yaml
+own-token-operator	secret-store/ci/identity.yaml secret-store/ci/openbao-values.yaml tests/secret-store/values/token-role-own.yaml
