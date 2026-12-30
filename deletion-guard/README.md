@@ -86,7 +86,8 @@ once. Approve the Deployment, then `kubectl patch deployment <name> -n <namespac
 The policies have no clock. The CronJob `deletion-guard` runs every 5 minutes and removes the annotations of each
 approval that is older than one hour, more than 5 minutes ahead, or whose time is missing or unreadable. So an approval
 can live up to about 65 minutes. Its account may `get`, `list` and `patch` the kinds above, and a policy of its own
-limits it to removing the two annotations. It logs one line for each approval taken back and one for a clean run:
+limits it to removing the two annotations. A NetworkPolicy lets it reach DNS and the ports 443 and 6443 only: an API
+server that listens on another port behind its Service needs a rule of your own. It logs one line for each approval taken back and one for a clean run:
 
 ```text
 deletion-guard: took back the approval of persistentvolumeclaims my-app/data

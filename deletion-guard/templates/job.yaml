@@ -62,7 +62,8 @@ spec:
             {{- include "deletion-guard.labels" . | nindent 12 }}
         spec:
           serviceAccountName: {{ .Release.Name }}
-          automountServiceAccountToken: true
+          # the token comes from the volume below: short-lived, and in this container only
+          automountServiceAccountToken: false
           enableServiceLinks: false
           restartPolicy: Never
           securityContext:
@@ -87,9 +88,44 @@ spec:
                   value: {{ .Values.switches.namespaceLabel | quote }}
               resources:
                 requests: {cpu: 10m, memory: 32Mi}
-                limits: {memory: 128Mi}
+                limits: {cpu: 200m, memory: 128Mi}
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
                 capabilities:
                   drop: [ALL]
+              volumeMounts:
+                - name: api
+                  mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+                  readOnly: true
+          volumes:
+            - name: api
+              projected:
+                defaultMode: 0444
+                sources:
+                  - serviceAccountToken: {path: token, expirationSeconds: 600}
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items: [{key: ca.crt, path: ca.crt}]
+---
+# The job reaches DNS and the API server, and nothing reaches it. The API server's address differs from cluster to cluster, so the
+# rule names its ports only: 443 is the Service, 6443 what stands behind it on many clusters.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "deletion-guard.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: deletion-guard
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 6443}

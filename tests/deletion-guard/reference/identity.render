@@ -1,5 +1,32 @@
 ---
 # Source: deletion-guard/templates/job.yaml
+# The job reaches DNS and the API server, and nothing reaches it. The API server's address differs from cluster to cluster, so the
+# rule names its ports only: 443 is the Service, 6443 what stands behind it on many clusters.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: svc
+  namespace: app
+  labels:
+    app.kubernetes.io/name: deletion-guard
+    app.kubernetes.io/instance: svc
+    app.kubernetes.io/component: admission
+    app.kubernetes.io/managed-by: Helm
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: deletion-guard
+      app.kubernetes.io/instance: svc
+  policyTypes: [Ingress, Egress]
+  egress:
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 6443}
+
+---
+# Source: deletion-guard/templates/job.yaml
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -11,6 +38,7 @@ metadata:
     app.kubernetes.io/component: admission
     app.kubernetes.io/managed-by: Helm
 automountServiceAccountToken: false
+
 ---
 # Source: deletion-guard/templates/job.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -44,6 +72,7 @@ rules:
   - apiGroups: ["argoproj.io"]
     resources: ["appprojects"]
     verbs: [get, list, patch]
+
 ---
 # Source: deletion-guard/templates/job.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -63,6 +92,7 @@ subjects:
   - kind: ServiceAccount
     name: svc
     namespace: app
+
 ---
 # Source: deletion-guard/templates/job.yaml
 apiVersion: batch/v1
@@ -94,7 +124,8 @@ spec:
             app.kubernetes.io/managed-by: Helm
         spec:
           serviceAccountName: svc
-          automountServiceAccountToken: true
+          # the token comes from the volume below: short-lived, and in this container only
+          automountServiceAccountToken: false
           enableServiceLinks: false
           restartPolicy: Never
           securityContext:
@@ -227,12 +258,26 @@ spec:
                   value: ""
               resources:
                 requests: {cpu: 10m, memory: 32Mi}
-                limits: {memory: 128Mi}
+                limits: {cpu: 200m, memory: 128Mi}
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
                 capabilities:
                   drop: [ALL]
+              volumeMounts:
+                - name: api
+                  mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+                  readOnly: true
+          volumes:
+            - name: api
+              projected:
+                defaultMode: 0444
+                sources:
+                  - serviceAccountToken: {path: token, expirationSeconds: 600}
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items: [{key: ca.crt, path: ca.crt}]
+
 ---
 # Source: deletion-guard/templates/approval.yaml
 apiVersion: admissionregistration.k8s.io/v1
@@ -291,6 +336,7 @@ spec:
         || ('lodestar-platform.github.io/protected' in variables.oldLabels && 'lodestar-platform.github.io/delete-approved' in variables.oldAnnotations)
         || (request.resource.group + '/' + request.resource.resource) in ["/namespaces","/persistentvolumeclaims","apiextensions.k8s.io/customresourcedefinitions","apps/deployments","apps/statefulsets","argoproj.io/applications","argoproj.io/appprojects"]
       message: "deletion-guard: nothing would end an approval on this kind; add it to extraKinds"
+
 ---
 # Source: deletion-guard/templates/job-limit.yaml
 # Rights can't limit a patch to one field, so this policy does: the job may only take the two annotations away.
@@ -334,6 +380,7 @@ spec:
         && variables.annotations.all(k, k in variables.oldAnnotations && variables.annotations[k] == variables.oldAnnotations[k])
         && variables.oldAnnotations.all(k, k in variables.annotations || k in ["lodestar-platform.github.io/delete-approved","lodestar-platform.github.io/delete-approved-at"])
       message: "deletion-guard: the job's account may only remove the two approval annotations"
+
 ---
 # Source: deletion-guard/templates/protect.yaml
 apiVersion: admissionregistration.k8s.io/v1
@@ -387,6 +434,7 @@ spec:
         || object.metadata.finalizers.all(f, !f.startsWith('resources-finalizer.argocd.argoproj.io')
           || (has(oldObject.metadata.finalizers) && f in oldObject.metadata.finalizers))
       message: "deletion-guard: a protected Application takes no resources-finalizer, with it a deletion takes every object along"
+
 ---
 # Source: deletion-guard/templates/approval.yaml
 apiVersion: admissionregistration.k8s.io/v1
@@ -401,6 +449,7 @@ metadata:
 spec:
   policyName: svc-approval
   validationActions: [Deny]
+
 ---
 # Source: deletion-guard/templates/job-limit.yaml
 apiVersion: admissionregistration.k8s.io/v1
@@ -415,6 +464,7 @@ metadata:
 spec:
   policyName: svc-job
   validationActions: [Deny]
+
 ---
 # Source: deletion-guard/templates/protect.yaml
 apiVersion: admissionregistration.k8s.io/v1
