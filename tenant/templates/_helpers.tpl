@@ -22,3 +22,8 @@ app.kubernetes.io/part-of: {{ .Values.release }}
 app.kubernetes.io/component: bootstrap
 environment: {{ .Values.environment }}
 {{- end -}}
+
+{{/* The label that the chart deletion-guard protects. Its value does not matter there. */}}
+{{- define "bootstrap.protected" -}}
+lodestar-platform.github.io/protected: "true"
+{{- end -}}

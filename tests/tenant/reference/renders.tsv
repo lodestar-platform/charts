@@ -14,3 +14,5 @@ extra-no-default-deny	tenant/ci/identity.yaml tenant/ci/dev-values.yaml tests/te
 extra-no-database	tenant/ci/identity.yaml tenant/ci/dev-values.yaml tests/tenant/values/no-database.yaml
 extra-database-quota	tenant/ci/identity.yaml tenant/ci/dev-values.yaml tests/tenant/values/database-quota.yaml
 extra-drift-preview	tenant/ci/identity.yaml tenant/ci/preview-values.yaml tests/tenant/values/drift-user.yaml
+own-projects	tenant/ci/identity.yaml tenant/ci/dev-values.yaml tests/tenant/values/projects.yaml
+own-projects-no-database	tenant/ci/identity.yaml tenant/ci/dev-values.yaml tests/tenant/values/projects.yaml tests/tenant/values/no-database.yaml

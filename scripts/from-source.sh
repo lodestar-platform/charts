@@ -145,7 +145,8 @@ done
 # tenant: the source's admin bootstrap.
 bootstrap="${source}/infra/k8s/bootstrap"
 mkdir -p tenant/ci tests/tenant/reference
-rm -f tests/tenant/reference/*.render
+# own-*: the rows of what the source does not have (the chart's own renders); they stay as they are.
+find tests/tenant/reference -name '*.render' ! -name 'own-*' -delete
 for env in dev local preview prod qa; do cp "${bootstrap}/values.${env}.yaml" "tenant/ci/${env}-values.yaml"; done
 # The script of the source also prints objects of its app chart; they are app-lib's, not tenant's.
 app="$(grep -oE -- '--show-only templates/[a-z-]+\.yaml' "${source}/scripts/k8s-bootstrap.sh" | awk '{print $2}' | LC_ALL=C sort -u)"
@@ -161,7 +162,7 @@ app="$(grep -oE -- '--show-only templates/[a-z-]+\.yaml' "${source}/scripts/k8s-
 # ci/identity.yaml, and every further file as --values.
 rows=0
 while IFS=$'\t' read -r name files; do
-  [[ "${name}" != \#* ]] || continue
+  [[ "${name}" != \#* && "${name}" != own-* ]] || continue
   read -r -a values <<<"${files}"
   [[ "${values[0]}" == tenant/ci/identity.yaml && "${values[1]}" =~ ^tenant/ci/([a-z]+)-values\.yaml$ ]] || {
     echo "from-source: row ${name} starts with identity.yaml and an environment's file" >&2

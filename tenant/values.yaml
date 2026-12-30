@@ -102,3 +102,28 @@ limitRange:
     min: {cpu: 50m, memory: 64Mi}
   pod:
     max: {memory: 4Gi}
+
+# true: label the Namespaces, AppProjects and Applications lodestar-platform.github.io/protected, so that the chart
+# deletion-guard refuses their deletion without an approval.
+protected: false
+
+# The CA of OpenBao's certificate (PEM): the ConfigMap openbao-ca in each namespace. "" renders none.
+openbaoCA: ""
+
+# The tenant's two Argo CD projects and Applications (templates/argocd.yaml). Needs release, an environment of dev,
+# qa, prod, preview or local, an empty namespace and dbSuffix db.
+argocd:
+  enabled: false
+  # The base objects: the repository that holds them, on its branch `platform` below tenants/<namespace>, and the
+  # IDs (16 hex digits, upper case) of the keys that may sign it.
+  platform:
+    repoURL: ""
+    keys: []
+  # The app: its repository, revision and the folder of its Helm chart, the chart's values files (from that
+  # folder), and the IDs of the app's own keys.
+  app:
+    repoURL: ""
+    revision: main
+    path: ""
+    valueFiles: []
+    keys: []

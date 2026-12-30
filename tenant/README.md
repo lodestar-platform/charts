@@ -2,7 +2,9 @@
 
 What a cluster admin sets up once for a project in an environment, before the project deploys. It is the admin
 bootstrap of [`fullstack_template`](https://github.com/lodestar-platform/fullstack_template) (`infra/k8s/bootstrap`
-at `v7.0.0`), moved here with one difference: its Namespaces are kept (below).
+at `v7.0.0`), moved here with one difference: its Namespaces are kept (below). What Argo CD needs for a tenant (the
+[projects and Applications](#argo-cd-projects-and-applications), the [protected label](#the-protected-label) and
+[`openbao-ca`](#openbaos-ca)) is the chart's own, and off unless you set it.
 
 Each release is a signed package, `oci://ghcr.io/lodestar-platform/charts/tenant` ([Release a chart](../docs/releases.md)).
 From version 1.0.0 on, these rules say what a new version may change: [Compatibility](../docs/compatibility.md).
@@ -17,6 +19,8 @@ From version 1.0.0 on, these rules say what a new version may change: [Compatibi
 | NetworkPolicy `default-deny` | each namespace | `defaultDeny` |
 | ResourceQuota and LimitRange | the app's | always |
 | ResourceQuota and LimitRange | the database's | `dbQuota`, `dbLimitRange` |
+| ConfigMap `openbao-ca` | each namespace | `openbaoCA` is set |
+| two AppProjects and two Applications | `argocd` | `argocd.enabled` |
 
 The app namespace is `namespace`, else `<release>-<environment>`; the database's adds `-<dbSuffix>`.
 
@@ -58,6 +62,93 @@ script and tests read them.
 
 The comments in the templates and values name files of the template.
 
+## Argo CD: projects and Applications
+
+With `argocd.enabled` the chart renders two projects and two Applications in the namespace `argocd` (Argo CD 3.6). A
+project has one list of signing keys, so a tenant has two:
+
+| Project and Application | Reads | Signed by | May write |
+|---|---|---|---|
+| `<release>-<environment>-base` | `argocd.platform.repoURL`, branch `platform`, folder `tenants/<release>-<environment>` | `argocd.platform.keys` | its own Namespaces (by name), ResourceQuota, LimitRange, NetworkPolicy, Role, RoleBinding, ConfigMap, ServiceAccount, SecretStore |
+| `<release>-<environment>` | `argocd.app.repoURL`, `revision`, the Helm chart in `path` | `argocd.app.keys` | the kinds below |
+
+```yaml
+release: shop
+environment: dev
+protected: true
+openbaoCA: |
+  -----BEGIN CERTIFICATE-----
+  ...
+argocd:
+  enabled: true
+  platform:
+    repoURL: https://github.com/<org>/<platform-repo>.git
+    keys: ["<16 hex digits>"]
+  app:
+    repoURL: https://github.com/<org>/<app-repo>.git
+    path: charts/app
+    valueFiles: [values.dev.yaml]
+    keys: ["<16 hex digits>"]
+```
+
+- The base objects are this chart's own output without the four Argo CD objects. Put them into the folder that the base
+  Application reads; put the four Argo CD objects where the platform's root Application reads them.
+- The keys' public halves must be in Argo CD's key ring.
+- Both projects reach both namespaces (`-db` only with `database.inCluster`): the app is one release that writes into
+  both, and a project has one list of kinds for all its destinations.
+- `namespace` must stay empty, `dbSuffix` must be `db` and `environment` one of `dev`, `qa`, `prod`, `preview`,
+  `local`, so that a tenant can't name a namespace of the platform. No value changes a project, a destination or a kind.
+- Both Applications sync on their own (`prune`, `selfHeal`, `allowEmpty: false`, server-side apply), delete an object
+  that left Git only after a confirmation (`Prune=confirm`), and have no finalizer. The app
+  never takes an object of the base, and the base takes back one whose name the app used first. The
+  namespaces must exist before the app syncs; Argo CD retries until they do.
+
+### What the app may write
+
+| Kind | Why (`app-lib` renders it) |
+|---|---|
+| Deployment | backend, frontend, WAF proxy |
+| Service, ServiceAccount, ConfigMap | the app's own; the ServiceAccount gets no RoleBinding from the app |
+| HorizontalPodAutoscaler, PodDisruptionBudget | scaling and drains |
+| Job, CronJob | migrations, database backups and their check |
+| StatefulSet, PersistentVolumeClaim | the in-cluster database and its backups |
+| Secret | the database's user and database name (`<name>-db-credentials`), which `app-lib` renders beside the password's ExternalSecret |
+| ExternalSecret | passwords from the store |
+| Ingress, HTTPRoute | the way in |
+| HealthCheckPolicy, GCPBackendPolicy | the GKE Gateway's policies |
+| ServiceMonitor, PrometheusRule, PodMonitoring, Rules | metrics and alerts |
+
+Refused: Namespace, ResourceQuota, LimitRange, NetworkPolicy, Role, RoleBinding, SecretStore, every cluster-wide kind
+(`ClusterRules` too) and every other namespace.
+
+**`app-lib` renders NetworkPolicies and has no switch for them.** A project with such a chart does not sync here: the
+whole sync is refused. An app's own policies would add to `default-deny` whatever it likes, so they are not allowed.
+Until the base objects hold the allow rules, only an app without NetworkPolicies can run this way. Set
+`namespaces.create` and `rbac.create` of `app-lib` to `false` (their default).
+
+The projects limit kinds and namespaces, not what is inside an object. Admission rules have to cover that:
+
+- an ExternalSecret may name a ClusterSecretStore, and an Ingress or HTTPRoute any host name;
+- a ServiceMonitor may name a file of Prometheus itself, its ServiceAccount token for example, and Prometheus then sends it to
+  the app. Where prometheus-operator runs, set `arbitraryFSAccessThroughSMs: {deny: true}` on the Prometheus.
+
+### What `argocd.enabled` refuses
+
+Values that would open a way around the projects: `defaultDeny: false`, a database namespace without `dbQuota` and
+`dbLimitRange` (the app may start Pods there), a `deployer` or `drift` that is a ServiceAccount of the tenant itself (the app's Pods could
+use it), and one whose name begins with `system:`.
+
+## OpenBao's CA
+
+`openbaoCA` holds the certificate that signed OpenBao's, in PEM form. The chart writes it as `ca.crt` of the ConfigMap
+`openbao-ca` in each namespace, where the store of [`secret-store`](../secret-store/README.md) reads it. It is a base
+object: the app's sync can't take it over.
+
+## The protected label
+
+`protected: true` labels the Namespaces, AppProjects and Applications `lodestar-platform.github.io/protected`, which
+[`deletion-guard`](../deletion-guard/README.md) refuses to delete without an approval.
+
 ## Test
 
 ```bash
@@ -70,3 +161,8 @@ Each row of [`renders.tsv`](../tests/tenant/reference/renders.tsv) must render t
 must have exactly, each row of
 [`refused.tsv`](../tests/tenant/reference/refused.tsv) must be refused, and `scripts/upgrade-diff.sh` compares with the
 last release.
+
+A row `own-*` shows what the template's script does not print. Its reference is the chart's own render; after a meant
+change write it again with `helm template svc tenant --namespace app --kube-version 1.34.0 -f <the row's files>`.
+[`scripts/tenant-kind.sh`](../scripts/tenant-kind.sh) shows on a throwaway kind cluster what the two projects accept and
+refuse (about 10 minutes; not run by CI).

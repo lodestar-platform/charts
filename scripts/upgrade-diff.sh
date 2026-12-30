@@ -118,7 +118,8 @@ fi
 
 if [[ -n "${tag}" && "${name}" != app-lib ]]; then
   baseline="${tag}"
-  rows="$(grep -v '^#' "${refs}/renders.tsv" || true)"
+  # A row own-* uses values that the release may not have: it is compared as a row of the release's own, below.
+  rows="$(grep -v -e '^#' -e '^own-' "${refs}/renders.tsv" || true)"
   # The release's chart, rows and values, so that this change cannot alter what they render.
   old="${tmp}/release"
   mkdir -p "${old}"

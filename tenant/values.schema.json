@@ -254,6 +254,89 @@
           }
         }
       }
+    },
+    "protected": {
+      "type": "boolean",
+      "description": "Label the Namespaces, AppProjects and Applications as protected for the chart deletion-guard."
+    },
+    "openbaoCA": {
+      "type": "string",
+      "description": "The CA certificate of OpenBao in PEM form: the ConfigMap openbao-ca in each namespace. Empty: none."
+    },
+    "argocd": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The tenant's two Argo CD projects and Applications.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Render the projects and Applications, in the namespace argocd."
+        },
+        "platform": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The base objects.",
+          "properties": {
+            "repoURL": {
+              "type": "string",
+              "pattern": "^$|^(https://|http://|ssh://|git@)[A-Za-z0-9._~:/@-]+$",
+              "description": "The one repository of the base objects (branch platform, folder tenants/<namespace>)."
+            },
+            "keys": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9A-F]{16}$"
+              },
+              "description": "IDs of the platform's signing keys. Required when enabled."
+            }
+          }
+        },
+        "app": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The app.",
+          "properties": {
+            "repoURL": {
+              "type": "string",
+              "pattern": "^$|^(https://|http://|ssh://|git@)[A-Za-z0-9._~:/@-]+$",
+              "description": "The one repository of the app."
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$",
+              "description": "The branch, tag or commit that runs."
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^([A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*)?$",
+              "description": "The folder of the app's Helm chart."
+            },
+            "valueFiles": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^([A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*)?$"
+              },
+              "description": "Values files of that chart, relative to its folder."
+            },
+            "keys": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9A-F]{16}$"
+              },
+              "description": "IDs of the app's own signing keys. Required when enabled."
+            }
+          }
+        }
+      }
     }
   }
 }

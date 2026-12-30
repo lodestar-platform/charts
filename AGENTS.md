@@ -46,6 +46,6 @@ and `origin/main`.
 
 - Edit a chart's `version` or `CHANGELOG.md`: release-please writes both, in one release pull request for each chart.
 - Edit a `.render` file or a test in `tests/suites` to make a test pass: `scripts/from-source.sh` writes them from the
-  source.
+  source. The `own-*.render` of `tenant` and those of `deletion-guard` come from `helm template`.
 - Move, delete or re-create a release tag.
 - Put a secret or a real value into a values file or a test: the repository is public.
