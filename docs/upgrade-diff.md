@@ -3,6 +3,9 @@
 `scripts/upgrade-diff.sh` compares a chart with its last release. It is part of the chart tests, here and in CI. It is
 red when an upgrade would break, or when it has nothing to compare with.
 
+This page is for a change of a chart in this repository. To see what a new version changes in your own project, read
+[Later updates](use-a-library.md#later-updates).
+
 ## Reproduce it
 
 Run these in the root of this repository. `make tools` must have run once.
@@ -12,7 +15,7 @@ git fetch origin
 git fetch --tags
 ```
 
-For `tenant` or `secret-store`:
+For `tenant`, `secret-store` or `deletion-guard`:
 
 ```bash
 PATH="${PWD}/.tools/bin:${PATH}" scripts/upgrade-diff.sh tenant

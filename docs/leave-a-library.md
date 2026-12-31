@@ -10,7 +10,7 @@ Run every command in the root of your project's repository, in one terminal. `ch
 
 ## Before you start: let the scan pass
 
-The library brings scan exceptions of its own (`checkov:skip`), which the shared CI accepts from the signed package only.
+The library brings scan exceptions of its own (annotations `checkov.io/skip…`), which the shared CI accepts from the signed package only.
 Once copied, they are yours, and a pull request may not add an exception. In the profiles `standard` and `production` the
 gate `iac-scan` would block step 5. In `lite` it only warns, and you can skip this section.
 
@@ -91,12 +91,19 @@ cp "${lib}/merged.yaml" charts/app/values.yaml
 
 If a values file has a key `app-lib:`, move what is below it to the top level.
 
-Drop the dependency. If your chart has other dependencies, remove only the `app-lib` entry, then run
-`helm dependency update charts/app`.
+Drop the dependency. If `app-lib` is the only one:
 
 ```bash
 yq -i 'del(.dependencies)' charts/app/Chart.yaml
 rm charts/app/Chart.lock charts/app/charts/app-lib-*.tgz
+```
+
+If your chart has other dependencies, remove only this one. The second command writes `Chart.lock` again:
+
+```bash
+yq -i 'del(.dependencies[] | select(.name == "app-lib"))' charts/app/Chart.yaml
+rm charts/app/charts/app-lib-*.tgz
+helm dependency update charts/app
 ```
 
 ## 4. Prove that nothing changes

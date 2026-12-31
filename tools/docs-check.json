@@ -1,0 +1,6 @@
+{
+  "rules": ["links", "anchors", "line-links", "titles", "commands", "paths", "options", "variables", "shell"],
+  "allow": [
+    {"rule": "paths", "path": "docs/leave-a-library.md", "text": ".github/gate-overrides.yaml", "reason": "a file of the reader's project, not of this repository"}
+  ]
+}

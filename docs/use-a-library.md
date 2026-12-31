@@ -96,7 +96,7 @@ secrets:
   dbUser: my_service
   externalSecret:
     enabled: true
-    secretStoreRef: {name: my-secret-store} # your SecretStore: the passwords come from it
+    secretStoreRef: {name: openbao} # your SecretStore: the passwords come from it
     remoteKeyTemplate: "my-service-{key}" # how a secret is called in the store
 postgresql:
   image: &postgres # pin it: take the digest of the version you use
@@ -110,6 +110,10 @@ postgresql:
 With this example the store holds three secrets: `my-service-db-password`, `my-service-db-user` and
 `my-service-stats-pass`. The database runs in a namespace of its own: the app's namespace with `-db`
 at the end. It needs a SecretStore of the same name there too.
+
+The namespaces and the stores must exist before the first deploy. A cluster admin makes them, for example with the charts
+[`tenant`](../tenant/README.md) (both namespaces) and [`secret-store`](../secret-store/README.md) (one release in each
+namespace). A store of that chart is named after its kind: `openbao`, `secret-manager` or `infisical`.
 
 Look at the result before you commit. The list must not be empty:
 
@@ -145,12 +149,39 @@ A pull request with such a package is blocked in every profile, `lite` too, and 
 the check only warns in `lite`.
 
 The full rules and what to do when the check is red:
-[`pipelines`, "Use a chart library"](https://github.com/lodestar-platform/pipelines/blob/main/docs/README.md#use-a-chart-library).
+[`pipelines`, "Use a chart library"](https://github.com/lodestar-platform/pipelines/blob/main/docs/chart-libraries.md).
 
 ## Later updates
 
 One pull request changes the version, `Chart.lock` and the package together. Renovate does this with the shared preset
-of `pipelines`. Read the library's changelog before you merge.
+of `pipelines`. Read the library's changelog before you merge. A project made from `fullstack_template` also runs
+`make chart-refresh` and `make ci-chart-tests`, as in step 5 [below](#go-back-to-the-previous-version).
+
+**See what the update changes.** Render each environment on `main` and on the branch of the pull request, from the
+repository's root, and compare:
+
+```bash
+out="$(mktemp -d)"
+branch="$(git branch --show-current)"
+git switch main
+helm template my-service charts/app --namespace my-service-dev -f charts/app/values.dev.yaml >"${out}/before.yaml"
+git switch "${branch}"
+helm template my-service charts/app --namespace my-service-dev -f charts/app/values.dev.yaml >"${out}/after.yaml"
+diff -u "${out}/before.yaml" "${out}/after.yaml"
+```
+
+The labels with the version of the library may differ. Look for objects that are gone or renamed, and for changed
+`selector`, `serviceName` and `volumeClaimTemplates`.
+
+**Such a change cannot be upgraded.** Kubernetes refuses it on a live object, and the deploy fails. Only a major version of
+the library may bring one, and its changelog says so. Stay on the version you have until you have planned the move, and try
+it on `dev` first:
+
+1. Make a backup of the database, and check that it can be restored.
+2. For a Deployment: delete it, then deploy. The app is down until its new Pods run.
+3. For a StatefulSet with the same name: delete it, then deploy. Its volume claims stay, and the new one takes them, as long
+   as the claim's name is the same and the StatefulSet has no `persistentVolumeClaimRetentionPolicy` that deletes them.
+4. For a StatefulSet with a new name: it starts with an empty volume. Restore the backup into it.
 
 ## Go back to the previous version
 

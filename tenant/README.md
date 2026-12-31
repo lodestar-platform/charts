@@ -26,19 +26,24 @@ The app namespace is `namespace`, else `<release>-<environment>`; the database's
 
 The script of the template also prints the app's own Role and RoleBinding, its ServiceAccount and its
 `ClusterRules`. Those are objects of the app, not of this chart: [`app-lib`](../app-lib/README.md) renders them.
+Its Role and RoleBinding are off there by default (`rbac.create: false`), because the deployer may not create RBAC. Without
+the template's script, an admin renders them once with `rbac.create: true` and applies them.
 
 ## Use
 
 Render it and apply it as a cluster admin:
 
 ```bash
-helm template tenant ./tenant -f values.dev.yaml --set release=my-service >tenant.yaml
+helm template tenant oci://ghcr.io/lodestar-platform/charts/tenant --version 1.1.1 \
+  -f values.dev.yaml --set release=my-service >tenant.yaml
 kubectl apply -f tenant.yaml
 ```
 
+In a checkout of this repository, `./tenant` in place of the address and the version renders your working copy.
+
 - Set `release`. Without it the namespaces are `-<environment>`, which the cluster refuses.
 - Set `deployer.name`. The default, `your-deployer`, is a placeholder that nothing refuses: it binds no real identity.
-- The chart does not check the form of `release` and `namespace` (the template's script does).
+- Without `argocd.enabled` the chart does not check the form of `release` and `namespace` (the template's script does).
 
 ## The namespaces are kept
 
