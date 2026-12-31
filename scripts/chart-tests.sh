@@ -313,6 +313,20 @@ unshape() {
   sed 's/^\( *checksum\/[^:]*: \)sha256 \([0-9a-f]\{64\}\)$/\1\2/' "$1"
 }
 
+# meant FILE...: the references with the one meant difference of app-lib from the source (patch). The source's three
+# alerts of a service without Pods read kube_endpoint_address_available, which kube-state-metrics does not export by
+# default, so they never fired. The library's read the replicas of the Deployments and of the StatefulSet.
+meant() {
+  sed -E \
+    -e 's/kube_endpoint_address_available(\{[a-z_]+="[^"]*"), endpoint=("[^"]*-(backend|frontend)")\}/kube_deployment_status_replicas_available\1, deployment=\2}/' \
+    -e 's/kube_endpoint_address_available(\{[a-z_]+="[^"]*"), endpoint=("[^"]*-postgresql")\}/kube_statefulset_status_replicas_ready\1, statefulset=\2}/' \
+    -e 's/(Backend|Frontend) service has no ready endpoints/\1 has no available Pods/' \
+    -e 's/(Backend|Frontend) service ([^ ]+) has 0 ready endpoints/Deployment \2 has 0 available replicas/' \
+    -e 's/PostgreSQL has no ready endpoints/PostgreSQL has no ready Pods/' \
+    -e 's/PostgreSQL service ([^ ]+) has 0 ready endpoints/StatefulSet \1 has 0 ready replicas/' \
+    "$@"
+}
+
 # exact: of a render, the objects whose text must be the source's, byte for byte, and not only parse to the same: the
 # rules (PromQL and annotations hold braces that a template would eat) and the dashboards. The label with the chart's
 # version and the blank lines at the end of a document are left out.
@@ -331,13 +345,13 @@ compare() {
   done
   same "${tmp}/${name}.fixture-app" "${tmp}/${name}.fixture-thin" "${name}: fixture-thin differs from fixture-app"
   [[ "${major}" != v3.* || ! -f "tests/reference/${name}.helm3.render" ]] || reference="tests/reference/${name}.helm3.render"
-  unshape "${reference}" | only "${moved[@]}" >"${tmp}/${name}.reference"
+  unshape "${reference}" | meant | only "${moved[@]}" >"${tmp}/${name}.reference"
   # Every object but the project's own, so that one too many is seen as well.
   awk '/^---$/ { on = 0; next } /^# Source: / { on = $3 !~ /\/own\.yaml$/; if (on) print "---" } on' \
     "${tmp}/${name}.fixture-app" >"${tmp}/${name}.moved"
   same "${tmp}/${name}.reference" "${tmp}/${name}.moved" "${name}: not the source's objects"
-  cmp -s <(exact <"${reference}") <(exact <"${tmp}/${name}.fixture-app") ||
-    fail "${name}: a rule or a dashboard is not the source's, byte for byte: $(diff <(exact <"${reference}") <(exact <"${tmp}/${name}.fixture-app") | head -5)"
+  cmp -s <(meant "${reference}" | exact) <(exact <"${tmp}/${name}.fixture-app") ||
+    fail "${name}: a rule or a dashboard is not the source's, byte for byte: $(diff <(meant "${reference}" | exact) <(exact <"${tmp}/${name}.fixture-app") | head -5)"
 }
 
 # The probes render the fixture without a values file, and validate-values refuses a release without a host.
@@ -386,7 +400,7 @@ merged() {
 }
 
 export major tmp HELM RENDER_COMPARE
-export -f compare merged valid same only exact unshape fail
+export -f compare merged valid same only exact meant unshape fail
 # moved is an array, which a function cannot inherit: it goes as text.
 export moved_list="${moved[*]}"
 # The text in single quotes is the program of each process.
@@ -506,6 +520,8 @@ done <tests/reference/cases.tsv
 # external_secrets_keys_test.yaml on fixture-app only, in a run of its own (below).
 init_cases=3
 keys_cases=6
+# own_alerts_test.yaml runs on fixture-app, with the moved suites.
+alerts_cases=2
 
 # unittest CHART CASES ARGS...: all pass, and none is missing. Its test tool writes a missing snapshot and passes, so
 # the snapshots must be the same afterwards.
@@ -605,7 +621,7 @@ done
 # template's message, and the fixture's schema would answer first. Every other suite runs with the schema.
 keys_suite=external_secrets_keys_test.yaml
 mv "${tmp}/fixture-app/tests/${keys_suite}" "${tmp}/${keys_suite}"
-unittest "${tmp}/fixture-app" $((cases + init_cases))
+unittest "${tmp}/fixture-app" $((cases + init_cases + alerts_cases))
 mv "${tmp}/${keys_suite}" "${tmp}/fixture-app/tests/"
 unittest "${tmp}/fixture-app" "${keys_cases}" --skip-schema-validation -f "tests/${keys_suite}"
 unittest "${tmp}/fixture-thin" "${init_cases}" -f tests/init_test.yaml

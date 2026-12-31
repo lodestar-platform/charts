@@ -1,0 +1,74 @@
+# promtool unit tests for the alerts of a workload without Pods: BackendEndpointsDown, FrontendEndpointsDown and
+# PostgreSQLDown. The source does not have this file (scripts/from-source.sh keeps own-*). The input is what
+# kube-state-metrics exports by default: the replicas of a Deployment and of a StatefulSet. Both namespace labels, as in
+# smoke.test.yaml.
+rule_files: [rules.yaml]
+# promtool otherwise orders the groups at random; the alerts read this step's recordings.
+group_eval_order: [slo-recording, slo-alerts]
+evaluation_interval: 1m
+
+tests:
+  - name: each alert fires after 5m without an available or ready Pod
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="app", exported_namespace="app", deployment="svc-backend"}'
+        values: '0x10'
+      - series: 'kube_deployment_status_replicas_available{namespace="app", exported_namespace="app", deployment="svc-frontend"}'
+        values: '0x10'
+      - series: 'kube_statefulset_status_replicas_ready{namespace="app-db", exported_namespace="app-db", statefulset="svc-postgresql"}'
+        values: '0x10'
+      # another release and another namespace stay quiet
+      - series: 'kube_deployment_status_replicas_available{namespace="app", exported_namespace="app", deployment="svc2-backend"}'
+        values: '0x10'
+      - series: 'kube_deployment_status_replicas_available{namespace="other", exported_namespace="other", deployment="svc-backend"}'
+        values: '0x10'
+      - series: 'kube_statefulset_status_replicas_ready{namespace="other-db", exported_namespace="other-db", statefulset="svc-postgresql"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: BackendEndpointsDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: BackendEndpointsDown
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: app, exported_namespace: app, deployment: svc-backend}
+            exp_annotations:
+              summary: "Backend has no available Pods"
+              description: "Deployment svc-backend has 0 available replicas."
+              runbook_url: "https://github.com/your-org/your-repo/blob/main/wiki/operations-runbook.md#backendendpointsdown"
+      - eval_time: 4m
+        alertname: FrontendEndpointsDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: FrontendEndpointsDown
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: app, exported_namespace: app, deployment: svc-frontend}
+            exp_annotations:
+              summary: "Frontend has no available Pods"
+              description: "Deployment svc-frontend has 0 available replicas."
+              runbook_url: "https://github.com/your-org/your-repo/blob/main/wiki/operations-runbook.md#frontendendpointsdown"
+      - eval_time: 4m
+        alertname: PostgreSQLDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: PostgreSQLDown
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: app-db, exported_namespace: app-db, statefulset: svc-postgresql}
+            exp_annotations:
+              summary: "PostgreSQL has no ready Pods"
+              description: "StatefulSet svc-postgresql has 0 ready replicas."
+              runbook_url: "https://github.com/your-org/your-repo/blob/main/wiki/operations-runbook.md#postgresqldown"
+
+  - name: one Pod is enough
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="app", exported_namespace="app", deployment="svc-backend"}'
+        values: '1x10'
+      - series: 'kube_deployment_status_replicas_available{namespace="app", exported_namespace="app", deployment="svc-frontend"}'
+        values: '1x10'
+      - series: 'kube_statefulset_status_replicas_ready{namespace="app-db", exported_namespace="app-db", statefulset="svc-postgresql"}'
+        values: '1x10'
+    alert_rule_test:
+      - {eval_time: 10m, alertname: BackendEndpointsDown, exp_alerts: []}
+      - {eval_time: 10m, alertname: FrontendEndpointsDown, exp_alerts: []}
+      - {eval_time: 10m, alertname: PostgreSQLDown, exp_alerts: []}

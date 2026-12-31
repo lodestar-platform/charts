@@ -44,8 +44,11 @@ done
 # The source's rule tests, and the CRD schemas of the kinds that the renders hold (kubeconform, scripts/chart-tests.sh).
 # Not named tests/rules: the chart gate refuses that folder beside a library (it has no promtool step for one). The
 # schemas lie flat, as <kind>-<version>.json.
-rm -rf tests/rule-tests tests/crds
-cp -R "${chart}/tests/rules" tests/rule-tests
+# own-*: the rule tests of what the source does not have; they stay.
+mkdir -p tests/rule-tests
+find tests/rule-tests -type f ! -name 'own-*' -delete
+cp -R "${chart}/tests/rules/." tests/rule-tests/
+rm -rf tests/crds
 mkdir tests/crds
 for schema in external-secrets.io/externalsecret_v1 gateway.networking.k8s.io/httproute_v1 \
   monitoring.coreos.com/{prometheusrule,servicemonitor}_v1 monitoring.googleapis.com/{clusterrules,podmonitoring,rules}_v1 \
