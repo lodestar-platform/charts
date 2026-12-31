@@ -97,7 +97,8 @@ The tests also need `promtool`, `yq` and `kubeconform` (`make tools`; CI puts it
 OpenAPI spec of that checkout of `pipelines`: run `scripts/tools.sh k8s-openapi` there once, or name the folder that
 holds `k8s-openapi-<version>/` in `K8S_OPENAPI_DIR`.
 
-What `make ci-chart-tests` checks: the renders against the source's (rules and dashboards byte for byte), the source's
+What `make ci-chart-tests` checks: the renders against the source's (rules and dashboards byte for byte, but for the
+meant difference that `meant` in `scripts/chart-tests.sh` names), the source's
 unit tests, its rule tests with `promtool`, kubeconform on every render, that the merged values of every render are
 valid against `values.full.schema.json`, that nothing of the source is left over
 (`tests/reference/stays.tsv` lists what stays with a project), and `scripts/upgrade-diff.sh`: a removed or renamed

@@ -1,0 +1,24 @@
+# The library's own suite (the source does not have it): the alerts of a workload without Pods follow the workloads.
+suite: the alerts of a workload without Pods
+release:
+  name: svc
+  namespace: app
+values:
+  - ../ci/identity.yaml
+templates:
+  - prometheusrule.yaml
+  - gmp-cluster-rules.yaml
+tests:
+  - it: without the in-cluster database there is no PostgreSQLDown, which could never fire
+    set: {monitoring: {prometheusRule: true}, postgresql: {enabled: false}}
+    template: prometheusrule.yaml
+    asserts:
+      - notContains: {path: 'spec.groups[3].rules', content: {alert: PostgreSQLDown}, any: true}
+      - equal: {path: 'spec.groups[3].rules[0].alert', value: BackupJobFailed}
+
+  - it: gmp selects the workload on the object namespace label
+    set: {monitoring: {flavour: gmp, gmp: {clusterRules: {enabled: true}, objectNamespaceLabel: kube_namespace}}}
+    template: gmp-cluster-rules.yaml
+    asserts:
+      - matchRegex: {path: 'spec.groups[2].rules[0].expr', pattern: 'kube_deployment_status_replicas_available\{kube_namespace="app", deployment="svc-backend"\} == 0'}
+      - matchRegex: {path: 'spec.groups[3].rules[0].expr', pattern: 'kube_statefulset_status_replicas_ready\{kube_namespace="app-db", statefulset="svc-postgresql"\} == 0'}

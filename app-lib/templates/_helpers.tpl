@@ -759,24 +759,24 @@ projected:
   rules:
     - alert: BackendEndpointsDown
       expr: |
-        kube_endpoint_address_available{{ "{" }}{{ $kns }}="{{ .Release.Namespace }}", endpoint="{{ include "app-lib.fullname" . }}-backend"} == 0
+        kube_deployment_status_replicas_available{{ "{" }}{{ $kns }}="{{ .Release.Namespace }}", deployment="{{ include "app-lib.fullname" . }}-backend"} == 0
       for: 5m
       labels:
         severity: critical
       annotations:
-        summary: "Backend service has no ready endpoints"
-        description: "Backend service {{ include "app-lib.fullname" . }}-backend has 0 ready endpoints."
+        summary: "Backend has no available Pods"
+        description: "Deployment {{ include "app-lib.fullname" . }}-backend has 0 available replicas."
         runbook_url: "{{ $.Values.monitoring.runbookUrl }}#backendendpointsdown"
 {{- if include "app-lib.frontendEnabled" . }}
     - alert: FrontendEndpointsDown
       expr: |
-        kube_endpoint_address_available{{ "{" }}{{ $kns }}="{{ .Release.Namespace }}", endpoint="{{ include "app-lib.fullname" . }}-frontend"} == 0
+        kube_deployment_status_replicas_available{{ "{" }}{{ $kns }}="{{ .Release.Namespace }}", deployment="{{ include "app-lib.fullname" . }}-frontend"} == 0
       for: 5m
       labels:
         severity: critical
       annotations:
-        summary: "Frontend service has no ready endpoints"
-        description: "Frontend service {{ include "app-lib.fullname" . }}-frontend has 0 ready endpoints."
+        summary: "Frontend has no available Pods"
+        description: "Deployment {{ include "app-lib.fullname" . }}-frontend has 0 available replicas."
         runbook_url: "{{ $.Values.monitoring.runbookUrl }}#frontendendpointsdown"
 {{- end }}
     - alert: MigrationJobFailed
@@ -792,16 +792,18 @@ projected:
         runbook_url: "{{ $.Values.monitoring.runbookUrl }}#migrationjobfailed"
 - name: database-health
   rules:
+{{- if .Values.postgresql.enabled }}
     - alert: PostgreSQLDown
       expr: |
-        kube_endpoint_address_available{{ "{" }}{{ $kns }}="{{ include "app-lib.dbNamespace" . }}", endpoint="{{ include "app-lib.fullname" . }}-postgresql"} == 0
+        kube_statefulset_status_replicas_ready{{ "{" }}{{ $kns }}="{{ include "app-lib.dbNamespace" . }}", statefulset="{{ include "app-lib.fullname" . }}-postgresql"} == 0
       for: 5m
       labels:
         severity: critical
       annotations:
-        summary: "PostgreSQL has no ready endpoints"
-        description: "PostgreSQL service {{ include "app-lib.fullname" . }}-postgresql has 0 ready endpoints."
+        summary: "PostgreSQL has no ready Pods"
+        description: "StatefulSet {{ include "app-lib.fullname" . }}-postgresql has 0 ready replicas."
         runbook_url: "{{ $.Values.monitoring.runbookUrl }}#postgresqldown"
+{{- end }}
     - alert: BackupJobFailed
       # The backup CronJob's Jobs are "<name>-pg-backup-<timestamp>"; match the
       # trailing timestamp with [0-9]+ so this does NOT also fire on the weekly
