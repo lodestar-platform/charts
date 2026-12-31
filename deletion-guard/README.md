@@ -71,6 +71,9 @@ kubectl annotate "${kind}" "${name}" -n "${namespace}" --overwrite \
 kubectl delete "${kind}" "${name}" -n "${namespace}"
 ```
 
+**When Argo CD manages the object,** it makes a deleted one again. Remove the object from Git, or pause the sync of its
+Application (the root's first), before you delete it.
+
 Take an approval back:
 
 ```bash

@@ -27,9 +27,11 @@ name another engine, auth mount and audience.
 One release for each namespace that has ExternalSecrets:
 
 ```bash
-helm upgrade --install secret-store ./secret-store --namespace my-service-dev --set kind=secret-manager
+helm upgrade --install secret-store oci://ghcr.io/lodestar-platform/charts/secret-store --version 1.1.0 \
+  --namespace my-service-dev --set kind=secret-manager
 ```
 
+- The SecretStore is named after its kind. That name goes into the app's `secrets.externalSecret.secretStoreRef.name`.
 - The objects name no namespace: they go into the one of the release.
 - Another `kind` in an upgrade removes the old store and adds the new one.
 - A store that was applied by hand before must be deleted first, or Helm refuses to take it over.

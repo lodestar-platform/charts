@@ -34,8 +34,8 @@ make check
 `make check` also renders the charts and compares them: set `RENDER_COMPARE` first, as
 [app-lib's README](app-lib/README.md#test) says.
 
-`make tools` puts the pinned tools into `./.tools`. `make check` lints the workflows, scripts, charts, links and the
-history (for secrets). CI runs the shared checks of
+`make tools` puts the pinned tools into `./.tools`. `make check` lints the workflows, scripts, charts, pages and the
+history (for secrets). It needs Docker, for the style of the pages. CI runs the shared checks of
 [`pipelines`](https://github.com/lodestar-platform/pipelines), which do more than `make check`.
 
 A pull request title is a [Conventional Commit](https://www.conventionalcommits.org), for example

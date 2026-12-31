@@ -24,11 +24,24 @@ jobs:
       charts-folder: .
       bats-tools: shellcheck shfmt helm yq # what scripts/tools.sh installs for the shell tests
 
+  # What the pages name exists, and their Markdown is in order: `make docs-check docs-style-check`.
+  pages:
+    name: Pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make docs-check docs-style-check
+
   # The shared check is named `ci / CI OK`; the branch rule asks for `CI OK`.
   ci-ok:
     name: CI OK
     if: always()
-    needs: [ci]
+    needs: [ci, pages]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
