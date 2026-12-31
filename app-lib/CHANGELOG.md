@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/lodestar-platform/charts/compare/app-lib-v1.0.1...app-lib-v1.0.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **app-lib:** alerts for a service without Pods read metrics that exist ([#42](https://github.com/lodestar-platform/charts/issues/42)) ([1ee0244](https://github.com/lodestar-platform/charts/commit/1ee0244d2dc0534a7c776f59ce82a9636caecc1f))
+
 ## [1.0.1](https://github.com/lodestar-platform/charts/compare/app-lib-v1.0.0...app-lib-v1.0.1) (2026-12-29)
 
 
