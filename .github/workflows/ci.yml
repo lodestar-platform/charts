@@ -27,7 +27,7 @@ jobs:
   # What the pages name exists, and their Markdown is in order: `make docs-check docs-style-check`.
   pages:
     name: Pages
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -42,7 +42,7 @@ jobs:
     name: CI OK
     if: always()
     needs: [ci, pages]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
     steps:
