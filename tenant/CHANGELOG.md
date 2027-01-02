@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.2](https://github.com/lodestar-platform/charts/compare/tenant-v1.1.1...tenant-v1.1.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* **tenant:** name the branches in full, so that a tag cannot be taken for them ([#45](https://github.com/lodestar-platform/charts/issues/45)) ([45bd2d3](https://github.com/lodestar-platform/charts/commit/45bd2d3e6464364fcebc7ec28dcb42ac1b875fe5))
+
 ## [1.1.1](https://github.com/lodestar-platform/charts/compare/tenant-v1.1.0...tenant-v1.1.1) (2026-12-30)
 
 
