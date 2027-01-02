@@ -21,7 +21,7 @@ ingress_test.yaml	13
 migration_name_test.yaml	14
 migration_secrets_test.yaml	55
 monitoring_test.yaml	23
-networkpolicy_gateway_test.yaml	20
+networkpolicy_gateway_test.yaml	21
 networkpolicy_ingress_test.yaml	6
 networkpolicy_tunnel_test.yaml	7
 notes_tls_test.yaml	7

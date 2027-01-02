@@ -17,7 +17,7 @@ golden render, WAF off:
         - from:
             - namespaceSelector:
                 matchLabels:
-                  tier: app-ns
+                  kubernetes.io/metadata.name: app
               podSelector:
                 matchLabels:
                   app.kubernetes.io/component: backend
@@ -28,7 +28,7 @@ golden render, WAF off:
         - from:
             - namespaceSelector:
                 matchLabels:
-                  tier: app-ns
+                  kubernetes.io/metadata.name: app
               podSelector:
                 matchLabels:
                   app.kubernetes.io/component: migration
@@ -358,7 +358,7 @@ golden render, WAF on:
         - from:
             - namespaceSelector:
                 matchLabels:
-                  tier: app-ns
+                  kubernetes.io/metadata.name: app
               podSelector:
                 matchLabels:
                   app.kubernetes.io/component: backend
@@ -369,7 +369,7 @@ golden render, WAF on:
         - from:
             - namespaceSelector:
                 matchLabels:
-                  tier: app-ns
+                  kubernetes.io/metadata.name: app
               podSelector:
                 matchLabels:
                   app.kubernetes.io/component: migration

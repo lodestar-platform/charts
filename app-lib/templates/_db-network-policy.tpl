@@ -1,9 +1,8 @@
 {{- define "app-lib.db-network-policy" -}}
 {{/*
-   Restricts ingress to the PostgreSQL pods: backend + migration pods from the app
-   namespace. The app namespace is selected by its STABLE `tier: app-ns` label
-   (stamped on the app Namespace resource; namespaces.appTier), NOT by a hard-coded name — so the
-   policy keeps working as the release namespace changes per environment.
+   Restricts ingress to the PostgreSQL pods: backend + migration pods of this release, in the release's own
+   namespace, by its name. A label that several namespaces share would let another app's pods in: whoever
+   writes a pod also chooses its labels.
 */}}
 {{- if .Values.postgresql.enabled }}
 apiVersion: networking.k8s.io/v1
@@ -25,7 +24,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              tier: {{ .Values.namespaces.appTier }}
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
           podSelector:
             matchLabels:
               app.kubernetes.io/component: backend
@@ -37,7 +36,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              tier: {{ .Values.namespaces.appTier }}
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
           podSelector:
             matchLabels:
               app.kubernetes.io/component: migration
