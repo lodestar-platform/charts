@@ -32,6 +32,20 @@ tests:
     asserts:
       - hasDocuments: {count: 7}
 
+  - it: PostgreSQL admits the release's own namespace by its name, not by a label that other apps share
+    template: db-network-policy.yaml
+    documentSelector: {path: metadata.name, value: svc-postgresql-access}
+    release: {namespace: shop-dev}
+    set:
+      namespaces: {appTier: app-ns}
+    asserts:
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector
+          value: {matchLabels: {kubernetes.io/metadata.name: shop-dev}}
+      - equal:
+          path: spec.ingress[1].from[0].namespaceSelector
+          value: {matchLabels: {kubernetes.io/metadata.name: shop-dev}}
+
   - it: PostgreSQL admits only the backend and migration Pods and this release's backup jobs (no edge peer)
     template: db-network-policy.yaml
     documentSelector: {path: metadata.name, value: svc-postgresql-access}
@@ -41,11 +55,11 @@ tests:
           path: spec.ingress
           value:
             - from:
-                - namespaceSelector: {matchLabels: {tier: app-ns}}
+                - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: app}}
                   podSelector: {matchLabels: {app.kubernetes.io/component: backend, app.kubernetes.io/instance: svc}}
               ports: [{protocol: TCP, port: 5432}]
             - from:
-                - namespaceSelector: {matchLabels: {tier: app-ns}}
+                - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: app}}
                   podSelector: {matchLabels: {app.kubernetes.io/component: migration, app.kubernetes.io/instance: svc}}
               ports: [{protocol: TCP, port: 5432}]
             - from:
