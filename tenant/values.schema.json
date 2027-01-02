@@ -308,7 +308,7 @@
             "revision": {
               "type": "string",
               "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$",
-              "description": "The branch, tag or commit that runs."
+              "description": "The branch, tag or commit that runs. Name a branch in full, refs/heads/NAME: Argo CD takes a tag of the same short name for it."
             },
             "path": {
               "type": "string",

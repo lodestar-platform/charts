@@ -286,7 +286,7 @@ spec:
   source:
     path: clusters/apps/tenants/svc-dev/manifests
     repoURL: https://git.example.invalid/platform/deploy.git
-    targetRevision: platform
+    targetRevision: refs/heads/platform
   destination:
     server: https://kubernetes.default.svc
     namespace: svc-dev
@@ -321,7 +321,7 @@ spec:
       - values.dev.yaml
     path: chart
     repoURL: https://git.example.invalid/team/app.git
-    targetRevision: main
+    targetRevision: refs/heads/main
   destination:
     server: https://kubernetes.default.svc
     namespace: svc-dev
