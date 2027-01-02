@@ -123,7 +123,7 @@ argocd:
   # folder), and the IDs of the app's own keys.
   app:
     repoURL: ""
-    revision: main
+    revision: refs/heads/main
     path: ""
     valueFiles: []
     keys: []

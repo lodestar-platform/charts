@@ -77,6 +77,9 @@ project has one list of signing keys, so a tenant has two:
 | `<release>-<environment>-base` | `argocd.platform.repoURL`, branch `platform`, folder `clusters/apps/tenants/<release>-<environment>/manifests` | `argocd.platform.keys` | its own Namespaces (by name), ResourceQuota, LimitRange, NetworkPolicy, Role, RoleBinding, ConfigMap, ServiceAccount, SecretStore |
 | `<release>-<environment>` | `argocd.app.repoURL`, `revision`, the Helm chart in `path` | `argocd.app.keys` | the kinds below |
 
+**Name a branch in full, `refs/heads/NAME`, also in `argocd.app.revision`.** Argo CD compares short names, so a tag with the name of the
+branch could be taken for it, on an older commit whose signature is still good.
+
 ```yaml
 release: shop
 environment: dev
