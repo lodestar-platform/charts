@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.3](https://github.com/lodestar-platform/charts/compare/app-lib-v1.0.2...app-lib-v1.0.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* **app-lib:** the database admits only its own app's namespace ([#47](https://github.com/lodestar-platform/charts/issues/47)) ([e7a5267](https://github.com/lodestar-platform/charts/commit/e7a5267e8f92f908f16d846e7929f5b33c2ccfe7))
+
 ## [1.0.2](https://github.com/lodestar-platform/charts/compare/app-lib-v1.0.1...app-lib-v1.0.2) (2026-12-31)
 
 
